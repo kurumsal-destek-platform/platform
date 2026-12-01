@@ -77,3 +77,53 @@ public static class SecurityHeaders
         await next();
     });
 }
+
+// Metin alanı sınırları: çok büyük gövdeyle veritabanını şişirme / servis dışı bırakma denemelerine karşı.
+// Tüm istek modellerindeki (record) ortak adlı alanlar tek yerden denetlenir; yeni uçlar da otomatik korunur.
+public class InputLimitsFilter : Microsoft.AspNetCore.Mvc.Filters.IActionFilter
+{
+    public static readonly Dictionary<string, (int Max, string Label)> Limits = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Title"] = (200, "Başlık"), ["Name"] = (200, "Ad"), ["FullName"] = (120, "Ad soyad"), ["CompanyName"] = (120, "Şirket adı"),
+        ["Email"] = (254, "E-posta"), ["Password"] = (128, "Şifre"), ["CurrentPassword"] = (128, "Şifre"),
+        ["Description"] = (20000, "Açıklama"), ["Body"] = (20000, "Metin"), ["Question"] = (2000, "Soru"),
+        ["ResolutionNote"] = (5000, "Çözüm notu"), ["Comment"] = (2000, "Yorum"),
+    };
+
+    public static string? Check(object? arg)
+    {
+        if (arg is null || arg is string || arg.GetType().IsPrimitive) return null;
+        foreach (var p in arg.GetType().GetProperties())
+        {
+            if (p.PropertyType != typeof(string) || !Limits.TryGetValue(p.Name, out var lim)) continue;
+            if (p.GetValue(arg) is string s && s.Length > lim.Max) return $"{lim.Label} en fazla {lim.Max} karakter olabilir.";
+        }
+        return null;
+    }
+
+    public void OnActionExecuting(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext ctx)
+    {
+        foreach (var a in ctx.ActionArguments.Values)
+            if (Check(a) is string err) { ctx.Result = new Microsoft.AspNetCore.Mvc.BadRequestObjectResult(new { message = err }); return; }
+    }
+
+    public void OnActionExecuted(Microsoft.AspNetCore.Mvc.Filters.ActionExecutedContext ctx) { }
+}
+
+public static class ErrorHandling
+{
+    // Beklenmeyen hatada kullanıcıya iç ayrıntı (yığın izi, SQL) gösterilmez; destek için takip numarası verilir, ayrıntı loga yazılır
+    public static void UseSafeErrors(this WebApplication app)
+    {
+        if (app.Environment.IsDevelopment()) return;
+        app.UseExceptionHandler(e => e.Run(async ctx =>
+        {
+            var traceId = System.Diagnostics.Activity.Current?.Id ?? ctx.TraceIdentifier;
+            var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+            ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Hata")
+                .LogError(ex, "İşlenmeyen hata {TraceId} {Path}", traceId, ctx.Request.Path);
+            ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            await ctx.Response.WriteAsJsonAsync(new { message = "Beklenmeyen bir hata oluştu. Sorun sürerse bu numarayı yöneticinize iletin.", traceId });
+        }));
+    }
+}

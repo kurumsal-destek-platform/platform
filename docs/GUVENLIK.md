@@ -9,6 +9,7 @@ ESENN'i bir firmaya kurarken bu sayfadaki adımlar zorunludur. Repo herkese aç�
 ```
 APP_ENV=Production
 DEMO_DATA=false
+ALLOW_SIGNUP=false                # sadece davetle kullanıcı
 JWT_KEY=<en az 32 karakter, rastgele>
 RAG_API_KEY=<en az 24 karakter, rastgele>
 DB_PASSWORD=<güçlü şifre>
@@ -29,6 +30,12 @@ MAILPIT_AUTH=<kullanıcı:şifre>   # Mailpit kullanılıyorsa
 | XSS, tıklama korsanlığı (clickjacking) | CSP, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` (nginx + API) |
 | Kaba kuvvet ve otomatik veri çekme | Giriş uçlarında IP başına 10/dk; tüm API'de kullanıcı (yoksa IP) başına 600/dk |
 | Uç listesinin saldırgana verilmesi | Swagger sadece geliştirmede |
+| Dev metinlerle veritabanını şişirme | İstek gövdesi en fazla 5 MB (dosya uçları hariç); başlık 200, açıklama 20.000 karakter — tüm uçlarda tek filtreyle |
+| Hata mesajından iç bilgi sızması | Canlıda yığın izi/SQL gösterilmez; kullanıcıya takip numarası, ayrıntı loga |
+| "Bu e-posta kayıtlı mı?" tahmini | Olmayan hesapta da şifre kontrolü kadar beklenir, aynı mesaj döner |
+| Herkesin yeni şirket açması | `ALLOW_SIGNUP=false` ile kapatılır (tek firmaya kurulum) |
+| Çalışanın bilinen sorunlardaki başka kişilerin taleplerini görmesi | Olay ekranında çalışana sadece kendi talebi listelenir |
+| Aramada `%` / `_` ile tüm kayıtları tarama | Joker karakterler etkisizleştirilir, sorgu 100 karakterle sınırlı |
 
 ## Kontrol
 
@@ -50,3 +57,9 @@ MAILPIT_AUTH=<kullanıcı:şifre>   # Mailpit kullanılıyorsa
 - **Üç katman:** tarayıcı yazarken uyarır ("Şimdi gizle"), API kaydederken gizler, RAG servisi modele/indekse/cevaba giden metni tekrar gizler (eski kayıtlar için).
 - **Rapor:** Ayarlar > KVKK veri kalkanı. Hangi türden kaç veri gizlendiği; değerin kendisi hiçbir yerde tutulmaz.
 - **Geçmiş kayıtlar:** Admin "Geçmiş kayıtları tara" ile önce sayar, onaylarsa gizler (geri alınamaz).
+
+## Kurulumda firmanın yapması gerekenler
+
+- Sunucu diskini şifreleyin (BitLocker / LUKS): `backups/` klasöründeki günlük yedekler tüm veriyi içerir.
+- Uygulamayı HTTPS arkasında yayınlayın (kurumun ters proxy'si ya da sertifikalı nginx); HTTPS'te tarayıcıya HSTS başlığı otomatik gider.
+- Gerçek e-posta kanalında (SMTP/IMAP) sağlayıcının SPF/DKIM doğrulamasını açık tutun; e-postayla gelen talepte gönderen adresi bu doğrulamaya dayanır.

@@ -26,6 +26,8 @@ public class AuthController : ApiControllerBase
     private readonly IEmailSender _mail;
     private readonly IConfiguration _cfg;
     private readonly PasswordHasher<User> _hasher = new();
+    private static readonly User DummyUser = new();
+    private static readonly string DummyHash = new PasswordHasher<User>().HashPassword(DummyUser, Guid.NewGuid().ToString());
 
     public AuthController(AppDbContext db, JwtSettings jwt, IEmailSender mail, IConfiguration cfg) : base(db)
     {
@@ -54,9 +56,13 @@ public class AuthController : ApiControllerBase
     public async Task<IActionResult> Login(LoginRequest req)
     {
         const string generic = "E-posta veya şifre hatalı.";
-        var user = await FindByEmail(req.Email);
+        var user = await FindByEmail(req.Email ?? "");
         if (user is null || string.IsNullOrEmpty(user.PasswordHash))
+        {
+            // Olmayan hesapta da şifre kontrolü kadar beklenir: yanıt süresinden "bu e-posta kayıtlı mı" anlaşılmasın
+            _hasher.VerifyHashedPassword(DummyUser, DummyHash, req.Password ?? "");
             return Unauthorized(new { message = generic });
+        }
 
         if (user.LockoutEnd > DateTime.UtcNow)
         {
@@ -98,6 +104,9 @@ public class AuthController : ApiControllerBase
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequest req)
     {
+        // Şirket içi kurulumda (tek firma) dışarıdan yeni şirket hesabı açılması kapatılabilir: ALLOW_SIGNUP=false
+        if (!_cfg.GetValue("Auth:AllowSignup", true))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Yeni şirket kaydı bu sunucuda kapalı. Hesap için yöneticinizden davet isteyin." });
         if (string.IsNullOrWhiteSpace(req.CompanyName) || string.IsNullOrWhiteSpace(req.FullName))
             return BadRequest(new { message = "Şirket adı ve ad soyad gerekli." });
         var email = Normalize(req.Email);

@@ -652,6 +652,17 @@ def _():
     return OK, "seçilen tema yeni girişte geri geliyor"
 
 
+@check("Güvenlik: girdi sınırları ve olmayan hesap")
+def _():
+    r = c.post(f"{API}/api/tickets", json={"title": "x" * 300}, headers=H(S["tok"]))
+    assert r.status_code == 400, f"300 karakterlik başlık kabul edildi (HTTP {r.status_code})"
+    r = c.get(f"{API}/api/search", params={"q": "%%"}, headers=H(S["tok"]))
+    assert r.status_code == 200 and not r.json()["tickets"], "arama joker karakterle her şeyi döndürdü"
+    r = auth_post("/api/auth/login", {"email": "yok-boyle-biri@anka.com", "password": "x"})
+    assert r.status_code == 401 and "hatalı" in r.text, f"olmayan hesap farklı cevap verdi: {r.text[:80]}"
+    return OK, "uzun metin 400 · joker arama etkisiz · olmayan hesap genel mesaj"
+
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

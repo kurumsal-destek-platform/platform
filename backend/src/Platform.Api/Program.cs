@@ -41,6 +41,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownNetworks.Clear(); o.KnownProxies.Clear();   // kendi ağımızdaki ters proxy'ye güveniyoruz
 });
 
+// İstek gövdesi en fazla 5 MB; dosya yükleme uçları kendi sınırını ayrıca belirtir ([RequestSizeLimit])
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 5 * 1024 * 1024);
+
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantProvider, HttpTenantProvider>();
 builder.Services.AddDbContext<AppDbContext>(o =>
@@ -128,7 +131,7 @@ builder.Services.AddCors(o => o.AddPolicy("fe", p => p
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()
     .WithExposedHeaders("Content-Disposition")));   // indirilen dosyanın adını tarayıcı okuyabilsin (KVKK dışa aktarma)
 
-builder.Services.AddControllers(o => { o.Filters.Add<LiveBroadcastFilter>(); o.Filters.Add<AuditFilter>(); });
+builder.Services.AddControllers(o => { o.Filters.Add<InputLimitsFilter>(); o.Filters.Add<LiveBroadcastFilter>(); o.Filters.Add<AuditFilter>(); });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -165,6 +168,7 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseForwardedHeaders();
+app.UseSafeErrors();
 app.UseSecurityHeaders();
 // API belgeleri (Swagger) sadece geliştirmede; canlıda saldırgana uç listesi verilmez
 if (app.Environment.IsDevelopment())

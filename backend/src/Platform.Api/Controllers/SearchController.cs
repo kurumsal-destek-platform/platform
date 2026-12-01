@@ -16,7 +16,9 @@ public class SearchController : ApiControllerBase
     {
         q = (q ?? "").Trim();
         if (q.Length < 2) return Ok(new { items = Array.Empty<object>(), tickets = Array.Empty<object>(), articles = Array.Empty<object>() });
-        var like = $"%{q}%";
+        if (q.Length > 100) q = q[..100];
+        // Kullanıcının yazdığı % ve _ joker karakter sayılmasın (pahalı tam tarama ve beklenmedik eşleşme)
+        var like = "%" + q.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
 
         var myProjects = await Db.ProjectMembers.Where(m => m.UserId == Me).Select(m => m.ProjectId).ToListAsync();
         var projectKeys = await Db.Projects.Where(p => myProjects.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Key);
