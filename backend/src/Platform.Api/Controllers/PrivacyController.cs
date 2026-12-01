@@ -61,6 +61,81 @@ public class PrivacyController : ApiControllerBase
         }, "firma-verisi");
     }
 
+    // KVKK kalkanı raporu (Yönetici/Admin): son N günde ne tür hassas veri yakalanıp maskelendi.
+    // Kaynak denetim kaydıdır; değerlerin kendisi hiçbir yerde tutulmaz.
+    [HttpGet("shield/report")]
+    public async Task<IActionResult> ShieldReport(int days = 30)
+    {
+        if (!IsManagerOrAdmin) return Forbidden("Bu raporu sadece yönetici görebilir.");
+        days = Math.Clamp(days, 1, 365);
+        var since = DateTime.UtcNow.AddDays(-days);
+        var rows = await Db.AuditLogs.Where(a => a.Method == "KVKK" && a.At >= since)
+            .OrderByDescending(a => a.At).Select(a => new { a.Action, a.UserName, a.Path, a.At }).ToListAsync();
+        var byType = PiiShield.Labels.ToDictionary(kv => kv.Key, _ => 0);
+        foreach (var r in rows)
+            foreach (var kv in PiiShield.Labels)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(r.Action, System.Text.RegularExpressions.Regex.Escape(kv.Value) + @" ×(\d+)");
+                if (m.Success) byType[kv.Key] += int.Parse(m.Groups[1].Value);
+            }
+        return Ok(new
+        {
+            days, events = rows.Count, total = byType.Values.Sum(),
+            byType = byType.Where(kv => kv.Key != PiiShield.Phone).Select(kv => new { type = kv.Key, label = PiiShield.Labels[kv.Key], count = kv.Value }),
+            recent = rows.Take(20).Select(r => new { action = r.Action[PiiShield.ActionPrefix.Length..], r.UserName, source = SourceLabel(r.Path), r.At }),
+        });
+    }
+
+    private static string SourceLabel(string path) =>
+        path == "e-posta" ? "E-posta" : path.Contains("/messages") ? "Talep mesajı" : path.StartsWith("/api/tickets") ? "Talep"
+        : path.StartsWith("/api/kb") ? "Bilgi bankası / asistan" : path.Contains("/comments") ? "İş yorumu" : path.StartsWith("/api/workitems") || path.StartsWith("/api/projects") ? "İş kaydı"
+        : path == "geçmiş tarama" ? "Geçmiş kayıt taraması" : "Diğer";
+
+    // Admin: kalkan açılmadan ÖNCE kaydedilmiş verileri tarar. dryRun=true sadece sayar, false maskeler (geri alınamaz).
+    [HttpPost("shield/scan")]
+    public async Task<IActionResult> ScanExisting(bool dryRun = true)
+    {
+        if (MyRole != Roles.Admin) return Forbidden("Geçmiş kayıtları sadece Admin tarayabilir.");
+        var s = new PiiShield.Session();
+        int records = 0;
+        void Fix<T>(List<T> list, params (Func<T, string?> get, Action<T, string> set)[] fields)
+        {
+            foreach (var x in list)
+            {
+                var hit = false;
+                foreach (var (get, set) in fields)
+                {
+                    var before = get(x);
+                    var after = s.Clean(before);
+                    if (before is not null && after != before) { hit = true; if (!dryRun) set(x, after); }
+                }
+                if (hit) records++;
+            }
+        }
+        Fix(await Db.Tickets.ToListAsync(), (t => t.Title, (t, v) => t.Title = v), (t => t.Description, (t, v) => t.Description = v), (t => t.ResolutionNote, (t, v) => t.ResolutionNote = v));
+        Fix(await Db.TicketMessages.ToListAsync(), (m => m.Body, (m, v) => m.Body = v));
+        Fix(await Db.WorkItems.ToListAsync(), (w => w.Title, (w, v) => w.Title = v), (w => w.Description, (w, v) => w.Description = v));
+        Fix(await Db.Comments.ToListAsync(), (c => c.Body, (c, v) => c.Body = v));
+        Fix(await Db.Articles.ToListAsync(), (a => a.Title, (a, v) => a.Title = v), (a => a.Body, (a, v) => a.Body = v));
+        Fix(await Db.ArticleRevisions.ToListAsync(), (a => a.Title, (a, v) => a.Title = v), (a => a.Body, (a, v) => a.Body = v));
+        Fix(await Db.AssistantQueries.ToListAsync(), (q => q.Question, (q, v) => q.Question = v));
+        if (!dryRun && s.Total > 0)
+        {
+            var name = await Db.Users.Where(u => u.Id == Me).Select(u => u.FullName).FirstAsync();
+            Db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = Db.CurrentTenantId!.Value, UserId = Me, UserName = name, Method = "KVKK", Path = "geçmiş tarama", StatusCode = 200,
+                Action = $"{PiiShield.ActionPrefix}{s.Summary} maskelendi",
+            });
+            await Db.SaveChangesAsync();
+        }
+        return Ok(new
+        {
+            dryRun, records, total = s.Total,
+            byType = s.Counts.Select(kv => new { type = kv.Key, label = PiiShield.Labels[kv.Key], count = kv.Value }),
+        });
+    }
+
     // Admin: ayrılan çalışanın kişisel verisini anonimleştir. Ticket'lar ve istatistikler korunur, kişi tanınamaz hale gelir.
     [HttpPost("users/{id:guid}/anonymize")]
     public async Task<IActionResult> Anonymize(Guid id)

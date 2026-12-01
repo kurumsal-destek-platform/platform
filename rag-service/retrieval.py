@@ -5,6 +5,8 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from pii import mask
+
 STOP = {
     "nasıl",
     "neden",
@@ -126,6 +128,7 @@ def tokens(text: str, expand: bool = False) -> list[str]:
 def chunk_article(title: str, body: str, max_chars: int = 700) -> list[str]:
     """Makaleyi satır/paragraf sınırlarından ~700 karakterlik parçalara böler.
     Her parçanın başına başlık eklenir; bir önceki parçanın son satırı tekrar edilir (bağlam kopmasın)."""
+    title, body = mask(title), mask(body)  # KVKK kalkanı: makalede hassas veri kalmışsa indekse girmez
     lines = [l.strip() for l in body.replace("\r", "").split("\n") if l.strip()]
     chunks, cur = [], []
     for line in lines:

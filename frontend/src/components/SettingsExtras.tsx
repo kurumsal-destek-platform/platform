@@ -9,6 +9,7 @@ import MailIcon from "@mui/icons-material/MailOutlined";
 import BoltIcon from "@mui/icons-material/BoltOutlined";
 import { api, downloadFile, errorMessage, timeAgo, type DigestPreview, type MailChannelT } from "../api";
 import { useAuth } from "../auth";
+import PiiShieldCard from "./PiiShieldCard";
 
 // Ayarlar sayfasının alt kartları: e-posta kanalı, otomasyon kısayolu, haftalık özet, KVKK veri dışa aktarma
 export default function SettingsExtras() {
@@ -100,6 +101,8 @@ export default function SettingsExtras() {
           )}
         </CardContent>
       </Card>
+
+      {(isAdmin || user?.role === "Manager") && <PiiShieldCard isAdmin={isAdmin} />}
 
       {isAdmin && (
         <Card variant="outlined">

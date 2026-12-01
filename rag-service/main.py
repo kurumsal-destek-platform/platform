@@ -21,6 +21,7 @@ Dayanıklılık: Ollama kapalıysa kelime aramasıyla, LLM çökerse en iyi maka
 """
 
 import hashlib
+import hmac
 import logging
 import os
 import re
@@ -39,6 +40,7 @@ from pydantic import BaseModel, Field
 import conversation
 import extract as docextract
 import ocr
+import pii
 from retrieval import KeywordIndex, chunk_article, fuse, tokens
 from tickets import (
     OPEN_STATUSES,
@@ -60,7 +62,7 @@ SCORE_THRESHOLD = float(
     os.getenv("SCORE_THRESHOLD", "0.45")
 )  # altı = kapsam dışı (eval ile ayarlanır)
 TOP_K = int(os.getenv("TOP_K", "4"))
-INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "")  # boşsa kontrol edilmez
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "")  # boşsa istek kabul edilmez
 SYNC_TTL_SECONDS = int(
     os.getenv("SYNC_TTL_SECONDS", "60")
 )  # en geç bu kadar saniyede bir değişiklik kontrolü
@@ -632,7 +634,11 @@ class CoverageRequest(BaseModel):
 
 
 def check_key(key: str | None):
-    if INTERNAL_API_KEY and key != INTERNAL_API_KEY:
+    # Anahtar zorunlu: ağdaki biri doğrudan firma verisini sorgulayamasın (/health hariç).
+    # compare_digest: karşılaştırma süresinden anahtar tahmin edilemesin.
+    if not INTERNAL_API_KEY:
+        raise HTTPException(status_code=503, detail="INTERNAL_API_KEY tanımlı değil")
+    if not key or not hmac.compare_digest(key.encode(), INTERNAL_API_KEY.encode()):
         raise HTTPException(status_code=401, detail="Geçersiz servis anahtarı")
 
 
@@ -783,7 +789,8 @@ def _rewrite_followup(question: str, history: list[dict], use_llm: bool) -> tupl
 def answer_question(
     tenant_id: str, question: str, use_llm: bool = True, history=None
 ) -> dict:
-    question = (question or "").strip()
+    # KVKK kalkanı: soru ve geçmiş sohbetteki TC/kart/IBAN/şifre modele hiç gitmez
+    question = pii.mask((question or "").strip())
     if not question:
         return {"answered": False, "reason": "empty", "message": NO_INFO}
 
@@ -792,7 +799,10 @@ def answer_question(
         return {"answered": False, "reason": "blocked", "message": NO_INFO}
 
     # 2) Sohbet bağlamı: "peki Mac'te?" → "VPN istemcisi Mac'te nasıl kurulur?"
-    turns = conversation.normalize_history(history)
+    turns = [
+        {"question": pii.mask(t["question"]), "answer": pii.mask(t["answer"])}
+        for t in conversation.normalize_history(history)
+    ]
     query, rewrite_mode = _rewrite_followup(question, turns, use_llm)
     if rewrite_mode and INJECTION.search(query):
         return {"answered": False, "reason": "blocked", "message": NO_INFO}
@@ -871,7 +881,7 @@ def answer_question(
 
     return {
         "answered": True,
-        "answer": answer,
+        "answer": pii.mask(answer),
         "sources": sources[:3],
         "mode": mode,
         "generated": generated,

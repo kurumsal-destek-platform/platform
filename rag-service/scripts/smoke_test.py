@@ -7,6 +7,7 @@ Demo verisini neredeyse değiştirmez. Yan etkiler: Ayşe'ye şifre sıfırlama 
 e-posta kanalını denemek için "[Otomatik test]" başlıklı bir ticket açılıp hemen "çözüldü" yapılır.
 """
 
+import base64
 import io
 import os
 import smtplib
@@ -26,7 +27,24 @@ PASSWORD = os.getenv("SMOKE_PASSWORD", "Demo123!")
 
 OK, WARN, FAIL, SKIP = "✓", "!", "✗", "–"
 results: list[tuple[str, str, str]] = []
-c = httpx.Client(timeout=30)
+RAG_KEY = os.getenv("SMOKE_RAG_KEY") or os.getenv("INTERNAL_API_KEY", "")
+MAIL_AUTH = os.getenv("SMOKE_MAIL_AUTH") or os.getenv("MAILPIT_AUTH") or "esenn:demo-posta"
+
+
+def _internal_auth(req: httpx.Request) -> None:
+    """İç servisler kimlik ister: RAG'a anahtar, Mailpit'e kullanıcı/şifre (API'nin yaptığı gibi)."""
+    # httpx adresi normalleştirir (http://web:80 → http://web), bu yüzden sunucu + yol ile karşılaştır
+    u = req.url
+    if (u.host, u.port) == (httpx.URL(RAG).host, httpx.URL(RAG).port) and RAG_KEY:
+        req.headers["x-internal-key"] = RAG_KEY
+    elif (
+        ((u.host, u.port) == (httpx.URL(MAIL).host, httpx.URL(MAIL).port))
+        or (u.host == httpx.URL(WEB).host and u.path.startswith("/mail/"))
+    ) and "authorization" not in req.headers:
+        req.headers["authorization"] = "Basic " + base64.b64encode(MAIL_AUTH.encode()).decode()
+
+
+c = httpx.Client(timeout=30, event_hooks={"request": [_internal_auth]})
 
 
 def check(name: str):
@@ -52,8 +70,19 @@ def check(name: str):
     return deco
 
 
+def auth_post(path: str, body: dict) -> httpx.Response:
+    """Giriş uçlarında IP başına dakikada 10 istek sınırı var (kaba kuvvete karşı).
+    Kontrol çok hızlı koşarsa sınıra takılır: pencere sıfırlanana kadar bekleyip bir kez daha dener."""
+    r = c.post(f"{API}{path}", json=body)
+    if r.status_code == 429:
+        print("   … giriş hız sınırı doldu, 60 sn bekleniyor", flush=True)
+        time.sleep(61)
+        r = c.post(f"{API}{path}", json=body)
+    return r
+
+
 def login(email: str) -> tuple[str, dict]:
-    r = c.post(f"{API}/api/auth/login", json={"email": email, "password": PASSWORD})
+    r = auth_post("/api/auth/login", {"email": email, "password": PASSWORD})
     assert r.status_code == 200, (
         f"{email} giriş yapamadı (HTTP {r.status_code}: {r.text[:120]})"
     )
@@ -400,7 +429,7 @@ def _():
 @check("E-posta (şifre sıfırlama → Mailpit)")
 def _():
     before = time.time()
-    r = c.post(f"{API}/api/auth/forgot-password", json={"email": "ayse@anka.com"})
+    r = auth_post("/api/auth/forgot-password", {"email": "ayse@anka.com"})
     assert r.status_code == 200, f"HTTP {r.status_code}"
     for _ in range(10):
         time.sleep(0.5)
@@ -551,6 +580,54 @@ def _():
         OK,
         f"{len(j['tickets'])} ticket, {len(j['users'])} kullanıcı ({kb} KB) · sadece Admin",
     )
+
+
+@check("Güvenlik: iç servisler kimliksiz erişime kapalı")
+def _():
+    raw = httpx.Client(timeout=15)  # anahtarsız, şifresiz istemci (dışarıdaki biri gibi)
+    r = raw.post(f"{RAG}/search", json={"tenant_id": S["me"]["tenantId"], "query": "vpn"})
+    assert r.status_code in (401, 503), f"RAG anahtarsız isteğe cevap verdi (HTTP {r.status_code})"
+    m = raw.get(f"{WEB}/mail/api/v1/messages", params={"limit": 1})
+    assert m.status_code == 401, f"Mailpit şifresiz açıldı (HTTP {m.status_code}) → MP_UI_AUTH"
+    return OK, "RAG anahtarsız 401 · e-posta kutusu şifresiz 401"
+
+
+@check("Güvenlik başlıkları")
+def _():
+    page = c.get(f"{WEB}/")
+    api = c.get(f"{API}/api/auth/me")
+    need = {
+        "web CSP": page.headers.get("content-security-policy"),
+        "web nosniff": page.headers.get("x-content-type-options"),
+        "web frame": page.headers.get("x-frame-options"),
+        "api nosniff": api.headers.get("x-content-type-options"),
+        "api frame": api.headers.get("x-frame-options"),
+    }
+    missing = [k for k, v in need.items() if not v]
+    assert not missing, "eksik: " + ", ".join(missing)
+    if c.get(f"{API}/swagger/v1/swagger.json").status_code == 200:
+        return WARN, "başlıklar tamam · Swagger açık (geliştirme; canlıda APP_ENV=Production kapatır)"
+    return OK, "CSP, nosniff, çerçeve koruması · Swagger kapalı"
+
+
+@check("KVKK veri kalkanı (TC, kart, şifre gizlenir)")
+def _():
+    tok, _ = login("selin@anka.com")
+    r = c.post(
+        f"{API}/api/tickets",
+        json={
+            "title": "Smoke KVKK kontrolü",
+            "description": "TC 10000000146, kart 4111 1111 1111 1111, şifre: Smoke123!",
+        },
+        headers=H(tok),
+    )
+    assert r.status_code == 200, f"HTTP {r.status_code}"
+    d = r.json()["description"]
+    for secret in ("10000000146", "4111 1111 1111 1111", "Smoke123!"):
+        assert secret not in d, f"'{secret}' veritabanına açık yazıldı"
+    rep = c.get(f"{API}/api/privacy/shield/report", headers=H(S["tok"])).json()
+    assert rep["total"] >= 3, f"raporda {rep['total']} kayıt"
+    return OK, f"kayıtta: {d[:48]}… · rapor {rep['total']}"
 
 
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
