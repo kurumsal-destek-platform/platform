@@ -50,7 +50,7 @@ kendi konusu yok) LLM'e tek başına anlaşılır soruya çevirtilir; LLM'in yaz
 ### Isıtma
 Servis açılınca arka planda iki model bir kez çağrılır ve tüm firmaların indeksleri hazırlanır; ilk soru yavaş gelmez.
 Modeller Ollama'da `OLLAMA_KEEP_ALIVE` (varsayılan 30 dk) boyunca bellekte kalır. Durum `GET /health` → `warmup`.
-Sunumdan önce elle: `curl -X POST http://localhost:8000/warmup`
+Sunumdan önce elle: `curl -X POST -H "X-Internal-Key: <RAG_API_KEY>" http://localhost:8000/warmup` (anahtar zorunlu; geliştirmede `gelistirme-rag-anahtari-degistirin`)
 
 ## Dayanıklılık
 | Durum | Davranış |

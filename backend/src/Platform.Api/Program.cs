@@ -23,6 +23,14 @@ if (jwtKey.Length < 32) throw new InvalidOperationException("Jwt:Key en az 32 ka
 if (!builder.Environment.IsDevelopment() && jwtKey.StartsWith("gelistirme"))
     throw new InvalidOperationException("Canlı ortamda geliştirme anahtarı kullanılamaz. .env dosyasında JWT_KEY belirleyin.");
 
+// Canlı ortamda varsayılan şifre/anahtarlarla açılmayı reddet (repo herkese açık; varsayılanlar herkesçe bilinir)
+if (!builder.Environment.IsDevelopment())
+{
+    var problems = SecurityRules.ProductionProblems(builder.Configuration);
+    if (problems.Count > 0)
+        throw new InvalidOperationException("Güvenli olmayan ayar(lar):\n- " + string.Join("\n- ", problems));
+}
+
 // Log: Logging__Json=true ise satır satır JSON (log toplama araçları için), değilse okunabilir metin
 if (builder.Configuration.GetValue<bool>("Logging:Json")) { builder.Logging.ClearProviders(); builder.Logging.AddJsonConsole(); }
 
@@ -39,6 +47,9 @@ builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 builder.Services.AddSingleton(new JwtSettings(jwtKey));
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+// Her HttpClient iç servislere (RAG, Mailpit) giderken kimlik bilgisini otomatik ekler
+builder.Services.AddTransient<InternalAuthHandler>();
+builder.Services.ConfigureHttpClientDefaults(b => b.AddHttpMessageHandler<InternalAuthHandler>());
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<LocalLlm>();
 builder.Services.AddScoped<RagClient>();
@@ -96,6 +107,16 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Genel sınır: giriş yapan kullanıcı (yoksa IP) başına dakikada 600 istek — otomatik veri çekme ve
+    // servis dışı bırakma (DoS) denemelerini yavaşlatır, normal kullanımı etkilemez
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+    {
+        if (http.Request.Path.StartsWithSegments("/hubs") || http.Request.Path.StartsWithSegments("/health"))
+            return RateLimitPartition.GetNoLimiter("free");
+        var who = http.User.FindFirst("sub")?.Value ?? "ip:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        return RateLimitPartition.GetFixedWindowLimiter(who,
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+    });
     o.OnRejected = async (ctx, ct) =>
         await ctx.HttpContext.Response.WriteAsJsonAsync(new { message = "Çok fazla istek. Lütfen bir dakika sonra tekrar deneyin." }, ct);
 });
@@ -144,11 +165,16 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseForwardedHeaders();
-app.UseSwagger();
-app.UseSwaggerUI();
+app.UseSecurityHeaders();
+// API belgeleri (Swagger) sadece geliştirmede; canlıda saldırgana uç listesi verilmez
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 app.UseCors("fe");
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();   // kimlikten sonra: genel sınır kullanıcı bazında sayılsın
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<LiveHub>("/hubs/live");

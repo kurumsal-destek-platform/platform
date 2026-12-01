@@ -10,8 +10,9 @@ services:
       POSTGRES_USER: platform
       POSTGRES_PASSWORD: ${DB_PASSWORD:-platform}   # canlıda .env'de mutlaka değiştirin
       POSTGRES_DB: platform
+    # Veritabanı ağa açılmaz; sadece bu bilgisayardan (Visual Studio ile F5 çalıştırırken) erişilir
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -58,11 +59,16 @@ services:
       Ollama__Url: http://host.docker.internal:11434
       Ollama__Model: qwen2.5:3b
       Jwt__Key: ${JWT_KEY:-gelistirme-icin-en-az-32-karakterlik-gizli-anahtar-123}
+      # API ile RAG servisi arasındaki ortak anahtar (RAG anahtarsız isteği reddeder). Canlıda .env'de RAG_API_KEY.
+      Rag__ApiKey: ${RAG_API_KEY:-gelistirme-rag-anahtari-degistirin}
+      # Demo e-posta kutusu (Mailpit) şifreli; API gelen kutusunu bu bilgiyle okur
+      Mail__Inbound__MailpitAuth: ${MAILPIT_AUTH:-esenn:demo-posta}
       Logging__LogLevel__Microsoft.AspNetCore.Authentication: "Debug"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # API'ye ağdan doğrudan değil, web (nginx) üzerinden ulaşılır: http://<sunucu>:5173/api
     ports:
-      - "5235:8080"
+      - "127.0.0.1:5235:8080"
     volumes:
       - uploads:/app/uploads   # ekler konteyner yeniden kurulunca kaybolmasın
 
@@ -73,9 +79,11 @@ services:
     restart: unless-stopped
     environment:
       MP_WEBROOT: /mail/   # arayüz http://localhost:8025/mail/ ve http://<sunucu>:5173/mail/
+      # Arayüz ve API kullanıcı adı/şifre ister (şifre sıfırlama bağlantıları okunup hesap ele geçirilmesin)
+      MP_UI_AUTH: ${MAILPIT_AUTH:-esenn:demo-posta}
     ports:
-      - "8025:8025"   # web arayüzü
-      - "1025:1025"   # SMTP (F5 ile çalıştırırken localhost:1025 kullanılır)
+      - "127.0.0.1:8025:8025"   # web arayüzü (ağdan http://<sunucu>:5173/mail/ ile, şifreli)
+      - "127.0.0.1:1025:1025"   # SMTP (F5 ile çalıştırırken localhost:1025 kullanılır)
 
   # Günlük otomatik yedek: açılışta bir kez, sonra her 24 saatte; son 7 gün saklanır (./backups klasörü)
   # Geri yükleme:  docker compose exec -T db pg_restore -U platform -d platform --clean < backups/DOSYA.dump
@@ -117,10 +125,15 @@ services:
       DUP_THRESHOLD: ${RAG_DUP_THRESHOLD:-0.72}
       # Modeller Ollama'nın belleğinde ne kadar kalsın (sunum sırasında soğumasın)
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      # Sadece API'den gelen istekler (bu anahtarla) kabul edilir; firma verisi dışarıdan sorgulanamaz
+      INTERNAL_API_KEY: ${RAG_API_KEY:-gelistirme-rag-anahtari-degistirin}
+      # Otomatik kontrol (smoke_test) Mailpit'i bu bilgiyle okur
+      MAILPIT_AUTH: ${MAILPIT_AUTH:-esenn:demo-posta}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # Ağa açılmaz; sadece API ve bu bilgisayar erişir
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
   web:
     build:
