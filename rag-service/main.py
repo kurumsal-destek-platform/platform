@@ -40,6 +40,7 @@ from pydantic import BaseModel, Field
 import conversation
 import extract as docextract
 import ocr
+import pii
 from retrieval import KeywordIndex, chunk_article, fuse, tokens
 from tickets import (
     OPEN_STATUSES,
@@ -788,7 +789,8 @@ def _rewrite_followup(question: str, history: list[dict], use_llm: bool) -> tupl
 def answer_question(
     tenant_id: str, question: str, use_llm: bool = True, history=None
 ) -> dict:
-    question = (question or "").strip()
+    # KVKK kalkanı: soru ve geçmiş sohbetteki TC/kart/IBAN/şifre modele hiç gitmez
+    question = pii.mask((question or "").strip())
     if not question:
         return {"answered": False, "reason": "empty", "message": NO_INFO}
 
@@ -797,7 +799,10 @@ def answer_question(
         return {"answered": False, "reason": "blocked", "message": NO_INFO}
 
     # 2) Sohbet bağlamı: "peki Mac'te?" → "VPN istemcisi Mac'te nasıl kurulur?"
-    turns = conversation.normalize_history(history)
+    turns = [
+        {"question": pii.mask(t["question"]), "answer": pii.mask(t["answer"])}
+        for t in conversation.normalize_history(history)
+    ]
     query, rewrite_mode = _rewrite_followup(question, turns, use_llm)
     if rewrite_mode and INJECTION.search(query):
         return {"answered": False, "reason": "blocked", "message": NO_INFO}
@@ -876,7 +881,7 @@ def answer_question(
 
     return {
         "answered": True,
-        "answer": answer,
+        "answer": pii.mask(answer),
         "sources": sources[:3],
         "mode": mode,
         "generated": generated,

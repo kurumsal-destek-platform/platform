@@ -26,6 +26,10 @@ public abstract class ApiControllerBase : ControllerBase
     protected async Task<Dictionary<Guid, string>> UserNamesAsync() =>
         await Db.Users.ToDictionaryAsync(u => u.Id, u => u.FullName);
 
+    // KVKK kalkanı: kaydedilecek her serbest metin buradan geçer; maskelenenler istek sonunda denetim kaydına yazılır (AuditFilter)
+    public PiiShield.Session Shield { get; } = new();
+    protected string Clean(string? text) => Shield.Clean(text);
+
     protected ObjectResult Forbidden(string message) =>
         StatusCode(StatusCodes.Status403Forbidden, new { message });
 }

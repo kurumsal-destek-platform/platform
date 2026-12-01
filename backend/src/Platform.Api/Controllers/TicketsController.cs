@@ -36,7 +36,7 @@ public class TicketsController : ApiControllerBase
         if (string.IsNullOrWhiteSpace(req.Title)) return BadRequest(new { message = "Başlık gerekli." });
         var t = new Ticket
         {
-            Title = req.Title.Trim(), Description = req.Description ?? "",
+            Title = Clean(req.Title.Trim()), Description = Clean(req.Description),
             Category = req.Category ?? "Diğer", Priority = req.Priority ?? "Medium", ReporterId = Me,
         };
         t.TenantId = Db.CurrentTenantId!.Value;
@@ -176,7 +176,7 @@ public class TicketsController : ApiControllerBase
         else if (t.Status == TicketStatus.Waiting && req.Status != TicketStatus.Waiting)
             Sla.LeaveWaiting(t, DateTime.UtcNow, (await Sla.LoadAsync(Db, t.TenantId)).Settings);
         t.Status = req.Status;
-        if (req.ResolutionNote is not null) t.ResolutionNote = req.ResolutionNote;
+        if (req.ResolutionNote is not null) t.ResolutionNote = Clean(req.ResolutionNote);
         if (req.Status != TicketStatus.Open) t.FirstResponseAt ??= DateTime.UtcNow; // SLA: ilk yanıt
         if (req.Status is TicketStatus.Resolved or TicketStatus.Closed)
         {

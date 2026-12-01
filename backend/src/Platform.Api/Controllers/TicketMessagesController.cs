@@ -59,7 +59,7 @@ public class TicketMessagesController : ApiControllerBase
 
         var m = new TicketMessage
         {
-            TenantId = t.TenantId, TicketId = t.Id, AuthorId = Me, Body = TextUtil.Snip(req.Body.Trim(), 8000),
+            TenantId = t.TenantId, TicketId = t.Id, AuthorId = Me, Body = Clean(TextUtil.Snip(req.Body.Trim(), 8000)),
             Internal = req.Internal, AiAssisted = req.AiAssisted && support,
         };
         Db.TicketMessages.Add(m);

@@ -12,6 +12,7 @@ import { api, errorMessage, timeAgo, type Ticket } from "../api";
 import { initials } from "./Layout";
 import { avatarColor } from "../theme";
 import MentionField, { HighlightMentions } from "./MentionField";
+import PiiNotice from "./PiiNotice";
 
 interface Msg { id: string; body: string; internal: boolean; aiAssisted: boolean; createdAt: string; authorId: string; authorName?: string; fromSupport: boolean; system?: boolean }
 interface DraftSource { type: "article" | "ticket"; id: string; title: string; resolution?: string; rating?: number | null }
@@ -108,6 +109,7 @@ export default function TicketConversation({ ticket, isSupport }: { ticket: Tick
         placeholder={internal ? "Ekip içi not (çalışan görmez)… @ ile ekip arkadaşınızı anın" : isSupport ? "Çalışana cevap yazın… (@ ile birini ekleyin)" : "Destek ekibine yazın… (@ ile birini ekleyin)"}
         sx={internal ? { "& .MuiOutlinedInput-root": { bgcolor: "action.hover" } } : undefined}
         onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && text.trim()) send.mutate(false); }} />
+      <Box sx={{ mt: 1 }}><PiiNotice texts={[text]} onMask={([t]) => setText(t)} /></Box>
       <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>
         {isSupport && (
           <Button variant="outlined" startIcon={makeDraft.isPending ? <CircularProgress size={16} /> : <AutoIcon />}

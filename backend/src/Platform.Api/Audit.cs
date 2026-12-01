@@ -33,6 +33,8 @@ public class AuditFilter : IAsyncActionFilter
         (new(@"^PUT /api/digest/settings$"), "Haftalık özet ayarını değiştirdi"),
         (new(@"^GET /api/privacy/me/export$"), "KVKK: Kendi verisini indirdi"),
         (new(@"^POST /api/privacy/users/[^/]+/anonymize$"), "KVKK: Kullanıcının kişisel verisini sildi"),
+        (new(@"^POST /api/privacy/shield/scan$"), "KVKK: Geçmiş kayıtları hassas veri için taradı"),
+        (new(@"^GET /api/privacy/shield/report$"), "KVKK: Veri kalkanı raporunu görüntüledi"),
         (new(@"^POST /api/tickets$"), "Ticket oluşturdu"),
         (new(@"^PUT /api/tickets/[^/]+/assignee$"), "Ticket atadı"),
         (new(@"^PATCH /api/tickets/[^/]+/status$"), "Ticket durumunu değiştirdi"),
@@ -101,6 +103,14 @@ public class AuditFilter : IAsyncActionFilter
                 Path = path.Length > 300 ? path[..300] : path, StatusCode = code,
                 Ip = http.Connection.RemoteIpAddress?.ToString(),
             });
+            // KVKK kalkanı devreye girdiyse: NE TÜR veri maskelendi (değerin kendisi asla yazılmaz)
+            if (code < 400 && ctx.Controller is Controllers.ApiControllerBase { Shield.Total: > 0 } ctl)
+                _db.AuditLogs.Add(new AuditLog
+                {
+                    TenantId = tenantId, UserId = userId, UserName = name, Method = "KVKK", StatusCode = code,
+                    Action = $"{PiiShield.ActionPrefix}{ctl.Shield.Summary} maskelendi",
+                    Path = path.Length > 300 ? path[..300] : path, Ip = http.Connection.RemoteIpAddress?.ToString(),
+                });
             await _db.SaveChangesAsync();
         }
         catch (Exception ex) { _log.LogWarning(ex, "Denetim kaydı yazılamadı"); }   // kayıt hatası isteği bozmasın

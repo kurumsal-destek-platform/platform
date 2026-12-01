@@ -122,7 +122,7 @@ public class KbController : ApiControllerBase
         if (await TitleTakenAsync(req.Title, null)) return Conflict(new { message = "Bu başlıkla bir makale zaten var. Mevcut makaleyi düzenleyin ya da farklı bir başlık seçin." });
         var a = new Article
         {
-            Title = req.Title.Trim(), Body = req.Body.Trim(), Category = ArticleRules.CleanCategory(req.Category),
+            Title = Clean(req.Title.Trim()), Body = Clean(req.Body.Trim()), Category = ArticleRules.CleanCategory(req.Category),
             Tags = ArticleRules.NormalizeTags(req.Tags), Published = req.Published ?? true, CreatedBy = Me,
         };
         Db.Articles.Add(a);
@@ -155,7 +155,7 @@ public class KbController : ApiControllerBase
         if (a.Title == req.Title.Trim() && a.Body == req.Body.Trim() && a.Category == cleanCat && a.Tags.SequenceEqual(tags))
             return Ok(FullDto(a, null, await UserNamesAsync(), null));   // değişiklik yok, yeni sürüm açma
         Snapshot(a);
-        a.Title = req.Title.Trim(); a.Body = req.Body.Trim(); a.Category = cleanCat; a.Tags = tags;
+        a.Title = Clean(req.Title.Trim()); a.Body = Clean(req.Body.Trim()); a.Category = cleanCat; a.Tags = tags;
         a.Version++; a.UpdatedAt = DateTime.UtcNow; a.UpdatedBy = Me;
         await Db.SaveChangesAsync();
         if (a.Published) _rag.ReindexInBackground(a.TenantId);
@@ -267,7 +267,7 @@ public class KbController : ApiControllerBase
         // Asistanın cevabı "işe yaramadı" → soru cevapsız sayılır ve bilgi boşluğu radarına düşer
         if (source == "assistant" && !req.Solved && !string.IsNullOrWhiteSpace(req.Question))
         {
-            var text = TextUtil.Snip(req.Question.Trim(), 500);
+            var text = Clean(TextUtil.Snip(req.Question.Trim(), 500));
             var since = DateTime.UtcNow.AddHours(-2);
             var q = await Db.AssistantQueries.Where(x => x.UserId == Me && x.Question == text && x.CreatedAt >= since)
                 .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync();
@@ -293,9 +293,9 @@ public class KbController : ApiControllerBase
                 var resp = await client.PostAsJsonAsync($"{ragUrl.TrimEnd('/')}/ask",
                     new
                     {
-                        tenant_id = tenantId, question = req.Question, user_id = Me.ToString(),
+                        tenant_id = tenantId, question = PiiShield.Mask(req.Question).Text, user_id = Me.ToString(),
                         history = (req.History ?? new()).TakeLast(3)
-                            .Select(h => new { question = TextUtil.Snip(h.Question ?? "", 500), answer = TextUtil.Snip(h.Answer ?? "", 1500) }),
+                            .Select(h => new { question = PiiShield.Mask(TextUtil.Snip(h.Question ?? "", 500)).Text, answer = TextUtil.Snip(h.Answer ?? "", 1500) }),
                     });
                 if (resp.IsSuccessStatusCode)
                 {
@@ -341,7 +341,7 @@ public class KbController : ApiControllerBase
         if (string.IsNullOrWhiteSpace(question)) return;
         try
         {
-            Db.AssistantQueries.Add(new AssistantQuery { UserId = Me, Question = TextUtil.Snip(question.Trim(), 500), Answered = answered });
+            Db.AssistantQueries.Add(new AssistantQuery { UserId = Me, Question = Clean(TextUtil.Snip(question.Trim(), 500)), Answered = answered });
             await Db.SaveChangesAsync();
         }
         catch (Exception ex) { _log.LogWarning(ex, "Soru kaydedilemedi"); }

@@ -33,3 +33,20 @@ MAILPIT_AUTH=<kullanıcı:şifre>   # Mailpit kullanılıyorsa
 ## Kontrol
 
 `docker compose exec rag python scripts/smoke_test.py` güvenlik kontrollerini de çalıştırır: anahtarsız RAG isteği ve şifresiz e-posta kutusu 401 dönmeli, güvenlik başlıkları bulunmalı.
+
+## KVKK veri kalkanı
+
+Çalışanlar talebe farkında olmadan kişisel veri yazar ("TC'm 1234…, kartım 4111…, şifrem Yaz2024"). Kalkan bu verileri **kaydedilmeden önce** gizler:
+
+| Veri | Nasıl tanınır | Kayıtta görünen |
+|---|---|---|
+| TC kimlik no | 11 hane + TC algoritması (rastgele sayılar yakalanmaz) | `•••••••••46` |
+| Kart numarası | 13–19 hane + Luhn kontrolü | `•••• •••• •••• 1111` |
+| IBAN | Ülke kodu + mod-97 kontrolü | `TR•• •••• … 1326` |
+| Şifre | "şifre:", "parola=", "şifrem Abc123" gibi kalıplar ("şifremi unuttum" yakalanmaz) | `[gizlendi]` |
+| Telefon | Türkiye cep numarası | Gizlenmez, yazarken bilgi verilir (geri arama için gerekir) |
+
+- **Nerede:** talep başlığı/açıklaması, mesajlar, çözüm notu, e-postayla gelen talepler, iş kayıtları ve yorumları, bilgi bankası makaleleri, asistan soruları.
+- **Üç katman:** tarayıcı yazarken uyarır ("Şimdi gizle"), API kaydederken gizler, RAG servisi modele/indekse/cevaba giden metni tekrar gizler (eski kayıtlar için).
+- **Rapor:** Ayarlar > KVKK veri kalkanı. Hangi türden kaç veri gizlendiği; değerin kendisi hiçbir yerde tutulmaz.
+- **Geçmiş kayıtlar:** Admin "Geçmiş kayıtları tara" ile önce sayar, onaylarsa gizler (geri alınamaz).

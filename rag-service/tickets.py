@@ -8,6 +8,7 @@ Veritabanı ve Ollama'dan bağımsızdır; tek başına test edilebilir.
 import hashlib
 import math
 
+from pii import mask
 from retrieval import KeywordIndex
 
 OPEN_STATUSES = ("open", "assigned", "in_progress")
@@ -15,8 +16,9 @@ OPEN_STATUSES = ("open", "assigned", "in_progress")
 
 def ticket_text(title: str, description: str | None) -> str:
     """Embedding'e giden metin: başlık en önemli kısım, açıklama kısaltılır."""
-    desc = (description or "").strip()
-    return f"{title.strip()}\n{desc[:600]}".strip()
+    # KVKK kalkanı: eski kayıtlardaki hassas veri embedding'e/benzer talep önerisine girmez
+    desc = mask((description or "").strip())
+    return f"{mask(title.strip())}\n{desc[:600]}".strip()
 
 
 def ticket_hash(model: str, title: str, description: str | None) -> str:

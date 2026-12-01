@@ -90,7 +90,16 @@ public class MailProcessor
         var user = await _db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Email.ToLower() == from && u.IsActive, ct);
         if (user is null) { _log.LogInformation("Bilinmeyen göndericiden e-posta yok sayıldı: {From}", from); return "ignored:unknown_sender"; }
         var tid = user.TenantId;
-        var body = TextUtil.Snip(MailText.StripQuoted(mail.Text), 8000);
+        // KVKK kalkanı: e-postayla gelen TC/kart/IBAN/şifre de kaydedilmeden maskelenir
+        var shield = new PiiShield.Session();
+        var body = shield.Clean(TextUtil.Snip(MailText.StripQuoted(mail.Text), 8000));
+        mail = mail with { Subject = shield.Clean(mail.Subject) };
+        if (shield.Total > 0)
+            _db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tid, UserId = user.Id, UserName = user.FullName, Method = "KVKK", StatusCode = 200,
+                Path = "e-posta", Action = $"{PiiShield.ActionPrefix}{shield.Summary} maskelendi",
+            });
 
         // 1) Mevcut ticket'a cevap mı?
         if (MailText.TagOf(mail.Subject) is string tag)

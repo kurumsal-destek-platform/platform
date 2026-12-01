@@ -73,7 +73,7 @@ public class WorkItemsController : ApiControllerBase
             TenantId = p.TenantId,
             ProjectId = p.Id,
             Key = $"{p.Key}-{p.NextItemNumber}",
-            Type = type, Title = req.Title, Description = req.Description ?? "",
+            Type = type, Title = Clean(req.Title), Description = Clean(req.Description),
             Priority = req.Priority ?? "Medium", AssigneeId = req.AssigneeId, ParentId = req.ParentId,
             DueDate = req.DueDate, ReporterId = Me, StoryPoints = req.StoryPoints, SprintId = req.SprintId,
             Labels = CleanLabels(req.Labels), StartDate = req.StartDate,
@@ -119,9 +119,9 @@ public class WorkItemsController : ApiControllerBase
         if (item.AssigneeId != Me) return Forbidden("Bu görevi sadece atanan kişi değiştirebilir.");
 
         if (req.Title is not null && req.Title != item.Title)
-        { Events.Log(Db, Me, item, "updated", "Başlık", item.Title, req.Title); item.Title = req.Title; }
+        { Events.Log(Db, Me, item, "updated", "Başlık", item.Title, req.Title); item.Title = Clean(req.Title); }
         if (req.Description is not null && req.Description != item.Description)
-        { Events.Log(Db, Me, item, "updated", "Açıklama"); item.Description = req.Description; }
+        { Events.Log(Db, Me, item, "updated", "Açıklama"); item.Description = Clean(req.Description); }
         if (req.Priority is not null && req.Priority != item.Priority)
         { Events.Log(Db, Me, item, "updated", "Öncelik", item.Priority, req.Priority); item.Priority = req.Priority; }
         if (req.DueDate is not null && req.DueDate != item.DueDate)
@@ -251,7 +251,7 @@ public class WorkItemsController : ApiControllerBase
         if (item is null || me is null) return NotFound();
         if (string.IsNullOrWhiteSpace(req.Body)) return BadRequest(new { message = "Yorum boş olamaz." });
 
-        var body = req.Body.Trim();
+        var body = Clean(req.Body.Trim());
         var c = new Comment { TenantId = item.TenantId, WorkItemId = item.Id, AuthorId = Me, Body = body };
         Db.Comments.Add(c);
         Events.Log(Db, Me, item, "comment");

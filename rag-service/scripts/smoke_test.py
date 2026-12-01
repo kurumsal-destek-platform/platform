@@ -610,6 +610,26 @@ def _():
     return OK, "CSP, nosniff, çerçeve koruması · Swagger kapalı"
 
 
+@check("KVKK veri kalkanı (TC, kart, şifre gizlenir)")
+def _():
+    tok, _ = login("selin@anka.com")
+    r = c.post(
+        f"{API}/api/tickets",
+        json={
+            "title": "Smoke KVKK kontrolü",
+            "description": "TC 10000000146, kart 4111 1111 1111 1111, şifre: Smoke123!",
+        },
+        headers=H(tok),
+    )
+    assert r.status_code == 200, f"HTTP {r.status_code}"
+    d = r.json()["description"]
+    for secret in ("10000000146", "4111 1111 1111 1111", "Smoke123!"):
+        assert secret not in d, f"'{secret}' veritabanına açık yazıldı"
+    rep = c.get(f"{API}/api/privacy/shield/report", headers=H(S["tok"])).json()
+    assert rep["total"] >= 3, f"raporda {rep['total']} kayıt"
+    return OK, f"kayıtta: {d[:48]}… · rapor {rep['total']}"
+
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

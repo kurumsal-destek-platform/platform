@@ -14,6 +14,7 @@ import ScreenshotIcon from "@mui/icons-material/ScreenshotMonitorOutlined";
 import { celebrate } from "../delight";
 import { api, CATEGORIES, errorMessage, formatSize, PRIORITIES, type Article, type ArticleLite, type IncidentMatch } from "../api";
 import MentionField from "../components/MentionField";
+import PiiNotice from "../components/PiiNotice";
 import { ExpertsButton } from "../components/ExpertsDialog";
 
 function useDebounce<T>(value: T, ms: number) {
@@ -234,6 +235,7 @@ export default function NewTicketPage() {
             <TextField label="Sorununuzu kısaca yazın" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
             <MentionField label="Açıklama" value={description} onChange={setDescription} onMentions={setMentions} multiline minRows={4}
               helperText="Birini eklemek için @ yazıp adını yazmaya başlayın; o kişi talebi takip eder ve bildirim alır." />
+            <PiiNotice texts={[title, description]} onMask={([t, d]) => { setTitle(t); setDescription(d); }} />
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ alignItems: { sm: "center" } }}>
               <TextField select label="Kategori" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ flex: 1 }}>
                 {CATEGORIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
