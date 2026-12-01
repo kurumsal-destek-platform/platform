@@ -58,7 +58,7 @@ public class AuditFilter : IAsyncActionFilter
     };
 
     // Çok sık ve düşük değerli işlemler: kayıt şişmesin
-    private static readonly Regex Skip = new(@"^/api/(notifications|kb/feedback|ocr|kb/import/preview|tickets/[^/]+/reply-draft|insights/knowledge-gaps/draft|auth/(check-token|forgot-password|resend-verification))");
+    private static readonly Regex Skip = new(@"^/api/(notifications|kb/feedback|ocr|kb/import/preview|tickets/[^/]+/reply-draft|insights/knowledge-gaps/draft|auth/(check-token|forgot-password|resend-verification|me/appearance))");
 
     public static string Describe(string method, string path)
     {

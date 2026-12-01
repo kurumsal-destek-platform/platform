@@ -66,6 +66,7 @@ export const PASSWORD_RULES: { label: string; test: (p: string) => boolean }[] =
 // ---- Tipler (backend DTO'ları ile aynı) ----
 export interface Me {
   id: string; email: string; fullName: string; role: string; department?: string | null; tenantId: string; tenantName?: string;
+  themeColor?: string; themeMode?: string;   // Profil > Görünüm (hesapta saklanır)
 }
 export interface UserLite {
   id: string; fullName: string; email: string; role: string; department?: string | null; expertise?: string[];

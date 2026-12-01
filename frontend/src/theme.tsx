@@ -1,12 +1,13 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { CssBaseline, ThemeProvider, alpha, createTheme, useMediaQuery } from "@mui/material";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CssBaseline, ThemeProvider, alpha, createTheme, darken, getContrastRatio, lighten, useMediaQuery } from "@mui/material";
 
 export type ThemeMode = "system" | "light" | "dark";
 const KEY = "kdp_theme";
-const read = (): ThemeMode => { try { return (localStorage.getItem(KEY) as ThemeMode) || "system"; } catch { return "system"; } };
-
-const Ctx = createContext<{ mode: ThemeMode; resolved: "light" | "dark"; setMode: (m: ThemeMode) => void; toggle: () => void }>(null!);
-export const useThemeMode = () => useContext(Ctx);
+const COLOR_KEY = "kdp_theme_color";
+const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* tarayıcı izin vermezse sadece bu oturum */ } },
+};
 
 // Renk paleti: "çam yeşili + mercan". Sakin, sıcak bir zemin; dikkat isteyen yerlerde mercan vurgusu.
 // Göz yormaması için saf beyaz/siyah yerine kâğıt tonları kullanılıyor.
@@ -17,6 +18,66 @@ export const BRAND = {
   sidebar: "#17302d", sidebarDark: "#0f1716",
 };
 
+// Hazır temalar (Profil > Görünüm). Herkes "esenn" ile başlar; seçim hesaba kaydedilir.
+// Backend'deki Appearance.Presets listesiyle aynı adlar.
+export interface ThemePreset { id: string; label: string; primary: string; secondary: string; sidebar: string; bg: string }
+export const PRESETS: ThemePreset[] = [
+  { id: "esenn", label: "ESENN", primary: BRAND.pine, secondary: BRAND.coral, sidebar: BRAND.sidebar, bg: BRAND.sand },
+  { id: "kelebek", label: "Kelebek", primary: "#a8327f", secondary: "#7b5cd6", sidebar: "#2c1530", bg: "#f8f3f6" },
+  { id: "okyanus", label: "Okyanus", primary: "#1f5fa8", secondary: "#ef8a3c", sidebar: "#12263f", bg: "#f2f5f9" },
+  { id: "lavanta", label: "Lavanta", primary: "#6b5bb5", secondary: "#e0699a", sidebar: "#221d3a", bg: "#f5f3f9" },
+  { id: "gunbatimi", label: "Gün batımı", primary: "#c2532e", secondary: "#2f7f8a", sidebar: "#2e1a14", bg: "#faf4ef" },
+  { id: "orman", label: "Orman", primary: "#3d7a3a", secondary: "#c99a2e", sidebar: "#18291a", bg: "#f3f5ef" },
+  { id: "bordo", label: "Bordo", primary: "#8e2c3e", secondary: "#c9963a", sidebar: "#2a1318", bg: "#f7f2f2" },
+  { id: "grafit", label: "Grafit", primary: "#44515e", secondary: "#e0694a", sidebar: "#1b2127", bg: "#f3f4f5" },
+];
+export const DEFAULT_COLOR = "esenn";
+const HEX = /^#[0-9a-f]{6}$/i;
+export const isValidThemeColor = (c: string) => PRESETS.some((p) => p.id === c) || HEX.test(c);
+
+// Okunabilirlik: kullanıcının seçtiği renk zemine karşı yeterli kontrast verene kadar koyulaştırılır/açılır
+function readable(color: string, against: string, min: number, dark: boolean) {
+  let c = color;
+  for (let i = 0; i < 12 && getContrastRatio(c, against) < min; i++) c = dark ? lighten(c, 0.12) : darken(c, 0.12);
+  return c;
+}
+
+// Seçilen tema rengi (hazır ad ya da "#rrggbb") → arayüzün kullandığı renkler
+export function resolveColors(color: string, dark: boolean) {
+  const preset = PRESETS.find((p) => p.id === color);
+  const base: ThemePreset = preset ?? (HEX.test(color)
+    ? { id: color, label: "Özel", primary: color, secondary: BRAND.coral, sidebar: darken(color, 0.72), bg: lighten(color, 0.955) }
+    : PRESETS[0]);
+  if (base.id === "esenn") {   // varsayılan tema: tasarımdaki özgün değerler birebir korunur
+    return dark
+      ? { primary: "#5fbfb2", secondary: "#f08a6c", sidebar: BRAND.sidebarDark, bg: "#141b1a", paper: "#1b2423" }
+      : { primary: BRAND.pine, secondary: BRAND.coral, sidebar: BRAND.sidebar, bg: BRAND.sand, paper: "#fffdf9" };
+  }
+  if (dark) {
+    const bg = darken(base.sidebar, 0.45);
+    return {
+      primary: readable(lighten(base.primary, 0.3), bg, 4.5, true), secondary: readable(lighten(base.secondary, 0.15), bg, 3, true),
+      sidebar: darken(base.sidebar, 0.3), bg, paper: lighten(bg, 0.05),
+    };
+  }
+  return {
+    primary: readable(base.primary, "#ffffff", 4.5, false), secondary: base.secondary,
+    sidebar: base.sidebar, bg: base.bg, paper: lighten(base.bg, 0.6),
+  };
+}
+
+type Patch = { themeColor?: string; themeMode?: ThemeMode };
+interface ThemeCtx {
+  mode: ThemeMode; resolved: "light" | "dark"; color: string; colors: ReturnType<typeof resolveColors>;
+  setMode: (m: ThemeMode) => void; setColor: (c: string) => void; toggle: () => void;
+  // Hesaptan gelen tercihi uygular (kaydetmeden). Giriş/çıkışta kullanılır.
+  apply: (color?: string | null, mode?: string | null) => void;
+  // Giriş yapılmışken her değişiklik hesaba kaydedilir; ThemeSync bağlar.
+  setSaver: (fn: ((p: Patch) => void) | null) => void;
+}
+const Ctx = createContext<ThemeCtx>(null!);
+export const useThemeMode = () => useContext(Ctx);
+
 // Kişi avatarları için isimden sabit renk (aynı kişi hep aynı renkte görünür)
 const AVATAR = ["#1d6b63", "#e0694a", "#3b78a8", "#8a5a9e", "#c48a1e", "#4f8a4a", "#b5536b", "#5b6b9e"];
 export const avatarColor = (name?: string | null) => {
@@ -26,13 +87,32 @@ export const avatarColor = (name?: string | null) => {
   return AVATAR[h % AVATAR.length];
 };
 
+const asMode = (m?: string | null): ThemeMode => (m === "light" || m === "dark" || m === "system" ? m : "system");
+
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
-  const [mode, setModeState] = useState<ThemeMode>(read);
+  // Son kullanılan tema önbellekte: sayfa yenilenince sunucu cevabını beklemeden doğru renkle açılır
+  const [mode, setModeState] = useState<ThemeMode>(() => asMode(store.get(KEY)));
+  const [color, setColorState] = useState<string>(() => { const c = store.get(COLOR_KEY); return c && isValidThemeColor(c) ? c : DEFAULT_COLOR; });
+  const saver = useRef<((p: Patch) => void) | null>(null);
   const resolved: "light" | "dark" = mode === "system" ? (prefersDark ? "dark" : "light") : mode;
-  const setMode = (m: ThemeMode) => { setModeState(m); try { localStorage.setItem(KEY, m); } catch { /* tarayıcı izin vermezse sadece bu oturum */ } };
+
+  const apply = useCallback((c?: string | null, m?: string | null) => {
+    const cc = c && isValidThemeColor(c) ? c : DEFAULT_COLOR;
+    const mm = asMode(m);
+    setColorState(cc); store.set(COLOR_KEY, cc);
+    setModeState(mm); store.set(KEY, mm);
+  }, []);
+  const setMode = (m: ThemeMode) => { setModeState(m); store.set(KEY, m); saver.current?.({ themeMode: m }); };
+  const setColor = (c: string) => {
+    if (!isValidThemeColor(c)) return;
+    setColorState(c); store.set(COLOR_KEY, c); saver.current?.({ themeColor: c });
+  };
   const toggle = () => setMode(resolved === "dark" ? "light" : "dark");
+  const setSaver = useCallback((fn: ((p: Patch) => void) | null) => { saver.current = fn; }, []);
+  const colors = useMemo(() => resolveColors(color, resolved === "dark"), [color, resolved]);
   useEffect(() => { document.documentElement.style.colorScheme = resolved; }, [resolved]);
+  useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute("content", colors.sidebar); }, [colors.sidebar]);
 
   const theme = useMemo(() => {
     const dark = resolved === "dark";
@@ -40,22 +120,22 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       palette: dark
         ? {
             mode: "dark",
-            primary: { main: "#5fbfb2", contrastText: "#0f1716" },
-            secondary: { main: "#f08a6c", contrastText: "#1a0f0b" },
+            primary: { main: colors.primary },
+            secondary: { main: colors.secondary },
             success: { main: "#6cc08b" }, warning: { main: "#e8b04a" }, error: { main: "#ef7a6c" }, info: { main: "#6fa8d6" },
-            background: { default: "#141b1a", paper: "#1b2423" },
+            background: { default: colors.bg, paper: colors.paper },
             text: { primary: "#e7ecea", secondary: "#9fb0ac" },
             divider: "rgba(255,255,255,0.08)",
           }
         : {
             mode: "light",
-            primary: { main: BRAND.pine, dark: BRAND.pineDark, light: "#3f8f86" },
-            secondary: { main: BRAND.coral, contrastText: "#fff" },
+            primary: { main: colors.primary },
+            secondary: { main: colors.secondary, contrastText: "#fff" },
             success: { main: "#3d8b5a" }, warning: { main: "#c98a17" }, error: { main: "#c9483b" }, info: { main: "#3b78a8" },
-            background: { default: BRAND.sand, paper: "#fffdf9" },
+            background: { default: colors.bg, paper: colors.paper },
             text: { primary: BRAND.ink, secondary: "#5f6b68" },
             divider: "#e4e0d6",
-            action: { hover: "rgba(29,107,99,0.06)", selected: "rgba(29,107,99,0.12)" },
+            action: { hover: alpha(colors.primary, 0.06), selected: alpha(colors.primary, 0.12) },
           },
       shape: { borderRadius: 10 },
       typography: {
@@ -125,10 +205,10 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       MuiListSubheader: { styleOverrides: { root: { fontSize: 11, fontWeight: 700, letterSpacing: 0.8, textTransform: "uppercase" } } },
     };
     return t;
-  }, [resolved]);
+  }, [resolved, colors]);
 
   return (
-    <Ctx.Provider value={{ mode, resolved, setMode, toggle }}>
+    <Ctx.Provider value={{ mode, resolved, color, colors, setMode, setColor, toggle, apply, setSaver }}>
       <ThemeProvider theme={theme}>
         <CssBaseline />
         {children}
