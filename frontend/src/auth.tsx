@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { Box, CircularProgress } from "@mui/material";
 import { api, tokenStore, type Me } from "./api";
+import { useThemeMode } from "./theme";
 
 interface AuthCtx {
   user: Me | null;
@@ -16,6 +17,26 @@ export const useAuth = () => useContext(Ctx);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Me | null>(null);
   const [loading, setLoading] = useState(!!tokenStore.get());
+  const { apply, setSaver } = useThemeMode();
+  const pending = useRef<Record<string, string>>({});
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // Tema hesaba bağlı: giriş yapınca kullanıcının seçtiği tema gelir, her değişiklik hesaba kaydedilir
+  // (renk seçici sürüklenirken art arda istek gitmesin diye kısa bekleyip tek seferde gönderilir).
+  // Çıkışta herkesin gördüğü varsayılan ESENN temasına dönülür.
+  useEffect(() => {
+    if (loading) return;
+    if (!user) { setSaver(null); apply(null, null); return; }
+    apply(user.themeColor, user.themeMode);
+    setSaver((p) => {
+      Object.assign(pending.current, p);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        const body = pending.current; pending.current = {};
+        api.put("/api/auth/me/appearance", body).catch(() => { /* çevrimdışıysa bu cihazda kalır */ });
+      }, 600);
+    });
+  }, [user?.id, loading]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sayfa yenilenince token varsa kullanıcıyı geri yükle.
   useEffect(() => {

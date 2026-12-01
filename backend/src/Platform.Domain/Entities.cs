@@ -62,6 +62,10 @@ public class User : ITenantEntity
     public string? Department { get; set; }          // "Muhasebe", "IT Destek"… (firma kendi listesini oluşturur)
     // Uzmanlık alanları (destek ekibi): kategoriler ve serbest etiketler ("VIP", "SAP"…). "Kimler ilgilenir?" ekranı kullanır.
     public string[] Expertise { get; set; } = Array.Empty<string>();
+    // Görünüm tercihi (Profil > Görünüm). Hesapta saklanır: hangi bilgisayardan girilirse girilsin aynı tema gelir.
+    // ThemeColor: hazır renk adı ("esenn", "kelebek"…) ya da özel renk "#rrggbb"; ThemeMode: system | light | dark
+    public string ThemeColor { get; set; } = "esenn";
+    public string ThemeMode { get; set; } = "system";
     public bool IsActive { get; set; } = true;
     public bool EmailConfirmed { get; set; }
     public int FailedLoginCount { get; set; }

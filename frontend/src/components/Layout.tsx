@@ -27,7 +27,7 @@ import ErrorBoundary from "./ErrorBoundary";
 import { useAuth } from "../auth";
 import { isManagerRole, isSupportRole, ROLE_LABEL } from "../api";
 import { useLiveUpdates } from "../live";
-import { BRAND, avatarColor, useThemeMode } from "../theme";
+import { avatarColor, useThemeMode } from "../theme";
 
 const WIDTH = 248;
 type NavItem = { to: string; label: string; icon: React.ReactNode };
@@ -69,7 +69,7 @@ export default function Layout() {
   const live = useLiveUpdates(user?.id);
   const isManager = isManagerRole(user?.role);
   const isSupport = isSupportRole(user?.role);
-  const { resolved } = useThemeMode();
+  const { colors } = useThemeMode();
 
   useEffect(() => { setDrawer(false); }, [loc.pathname]);
 
@@ -91,7 +91,7 @@ export default function Layout() {
         borderRadius: 2, mb: 0.25, py: 0.75, color: "rgba(231,240,237,0.78)", position: "relative",
         "&:hover": { bgcolor: "rgba(255,255,255,0.06)", color: "#fff" },
         "&.active": { bgcolor: "rgba(255,255,255,0.1)", color: "#fff", fontWeight: 600 },
-        "&.active::before": { content: '""', position: "absolute", left: -12, top: 8, bottom: 8, width: 4, borderRadius: 4, bgcolor: BRAND.coral },
+        "&.active::before": { content: '""', position: "absolute", left: -12, top: 8, bottom: 8, width: 4, borderRadius: 4, bgcolor: colors.secondary },
       }}>
       <ListItemIcon sx={{ minWidth: 34, color: "inherit", "& svg": { fontSize: 20 } }}>{n.icon}</ListItemIcon>
       <ListItemText primary={n.label} slotProps={{ primary: { variant: "body2", sx: { fontWeight: "inherit" } } }} />
@@ -103,7 +103,7 @@ export default function Layout() {
 
   const sidebar = (
     <Box sx={{ width: WIDTH, px: 1.5, py: 2, display: "flex", flexDirection: "column", height: "100%",
-      bgcolor: resolved === "dark" ? BRAND.sidebarDark : BRAND.sidebar, color: "#e7f0ed" }}>
+      bgcolor: colors.sidebar, color: "#e7f0ed", transition: "background-color .25s" }}>
       <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", px: 1 }}>
         <Box component="img" src="/esenn-logo.svg" alt="" sx={{ width: 42, height: 42, flexShrink: 0 }} />
         <Box sx={{ minWidth: 0 }}>

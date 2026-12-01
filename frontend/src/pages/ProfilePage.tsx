@@ -9,6 +9,7 @@ import { PasswordField, PasswordStrength, passwordOk } from "./AuthPages";
 import { MyBadges } from "../components/Badges";
 import { resetTour } from "../components/WelcomeTour";
 import { avatarColor } from "../theme";
+import AppearanceCard from "../components/AppearanceCard";
 
 const ROLE_TR: Record<string, string> = { Employee: "Çalışan", Agent: "Destek uzmanı", Manager: "Yönetici", Admin: "Admin" };
 
@@ -75,6 +76,8 @@ export default function ProfilePage() {
       </Card>
 
       <Box sx={{ mb: 2 }}><MyBadges userId={user?.id} /></Box>
+
+      <AppearanceCard />
 
       <Card variant="outlined" sx={{ mb: 2 }}>
         <CardContent>

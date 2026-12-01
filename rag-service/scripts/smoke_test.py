@@ -630,6 +630,28 @@ def _():
     return OK, f"kayıtta: {d[:48]}… · rapor {rep['total']}"
 
 
+@check("Tema tercihi hesaba kaydediliyor")
+def _():
+    tok, u = login("deniz@mavi.com")
+    assert u.get("themeColor"), "giriş cevabında tema bilgisi yok"
+    r = c.put(f"{API}/api/auth/me/appearance", json={"themeColor": "#ffffff;x"}, headers=H(tok))
+    assert r.status_code == 400, f"geçersiz renk kabul edildi (HTTP {r.status_code})"
+    r = c.put(
+        f"{API}/api/auth/me/appearance",
+        json={"themeColor": "okyanus", "themeMode": "dark"},
+        headers=H(tok),
+    )
+    assert r.status_code == 200, f"HTTP {r.status_code}"
+    _, u2 = login("deniz@mavi.com")  # başka bilgisayardan giriş gibi
+    assert (u2["themeColor"], u2["themeMode"]) == ("okyanus", "dark"), str(u2)
+    c.put(
+        f"{API}/api/auth/me/appearance",
+        json={"themeColor": "esenn", "themeMode": "system"},
+        headers=H(tok),
+    )
+    return OK, "seçilen tema yeni girişte geri geliyor"
+
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

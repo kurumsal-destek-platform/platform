@@ -8,6 +8,7 @@ using Platform.Infrastructure;
 
 namespace Platform.Api.Controllers;
 
+public record AppearanceRequest(string? ThemeColor, string? ThemeMode);
 public record LoginRequest(string Email, string Password, bool RememberMe = false);
 public record RegisterRequest(string CompanyName, string FullName, string Email, string Password);
 public record EmailRequest(string Email);
@@ -43,7 +44,7 @@ public class AuthController : ApiControllerBase
         return new
         {
             token = TokenService.Create(user, _jwt, remember),
-            user = new { user.Id, user.Email, user.FullName, user.Role, user.Department, user.TenantId, tenantName = tenant?.Name },
+            user = new { user.Id, user.Email, user.FullName, user.Role, user.Department, user.TenantId, tenantName = tenant?.Name, user.ThemeColor, user.ThemeMode },
         };
     }
 
@@ -204,7 +205,29 @@ public class AuthController : ApiControllerBase
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == Me);
         if (user is null) return Unauthorized();
         var tenant = await Db.Tenants.FindAsync(user.TenantId);
-        return Ok(new { user.Id, user.Email, user.FullName, user.Role, user.Department, user.TenantId, tenantName = tenant?.Name, user.LastLoginAt });
+        return Ok(new { user.Id, user.Email, user.FullName, user.Role, user.Department, user.TenantId, tenantName = tenant?.Name, user.LastLoginAt, user.ThemeColor, user.ThemeMode });
+    }
+
+    // Profil > Görünüm: tema rengi ve açık/koyu tercihi hesaba kaydedilir (her cihazda aynı)
+    [HttpPut("me/appearance")]
+    public async Task<IActionResult> SetAppearance(AppearanceRequest req)
+    {
+        var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == Me);
+        if (user is null) return Unauthorized();
+        if (req.ThemeColor is not null)
+        {
+            var c = Appearance.CleanColor(req.ThemeColor);
+            if (c is null) return BadRequest(new { message = "Geçersiz tema rengi." });
+            user.ThemeColor = c;
+        }
+        if (req.ThemeMode is not null)
+        {
+            var m = Appearance.CleanMode(req.ThemeMode);
+            if (m is null) return BadRequest(new { message = "Geçersiz görünüm modu." });
+            user.ThemeMode = m;
+        }
+        await Db.SaveChangesAsync();
+        return Ok(new { user.ThemeColor, user.ThemeMode });
     }
 
     [HttpPost("change-password")]
