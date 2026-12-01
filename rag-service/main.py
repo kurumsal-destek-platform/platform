@@ -21,6 +21,7 @@ Dayanıklılık: Ollama kapalıysa kelime aramasıyla, LLM çökerse en iyi maka
 """
 
 import hashlib
+import hmac
 import logging
 import os
 import re
@@ -60,7 +61,7 @@ SCORE_THRESHOLD = float(
     os.getenv("SCORE_THRESHOLD", "0.45")
 )  # altı = kapsam dışı (eval ile ayarlanır)
 TOP_K = int(os.getenv("TOP_K", "4"))
-INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "")  # boşsa kontrol edilmez
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "")  # boşsa istek kabul edilmez
 SYNC_TTL_SECONDS = int(
     os.getenv("SYNC_TTL_SECONDS", "60")
 )  # en geç bu kadar saniyede bir değişiklik kontrolü
@@ -632,7 +633,11 @@ class CoverageRequest(BaseModel):
 
 
 def check_key(key: str | None):
-    if INTERNAL_API_KEY and key != INTERNAL_API_KEY:
+    # Anahtar zorunlu: ağdaki biri doğrudan firma verisini sorgulayamasın (/health hariç).
+    # compare_digest: karşılaştırma süresinden anahtar tahmin edilemesin.
+    if not INTERNAL_API_KEY:
+        raise HTTPException(status_code=503, detail="INTERNAL_API_KEY tanımlı değil")
+    if not key or not hmac.compare_digest(key.encode(), INTERNAL_API_KEY.encode()):
         raise HTTPException(status_code=401, detail="Geçersiz servis anahtarı")
 
 
