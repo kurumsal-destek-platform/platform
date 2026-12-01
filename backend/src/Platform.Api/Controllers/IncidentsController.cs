@@ -33,7 +33,8 @@ public class IncidentsController : ApiControllerBase
             ticketCount = tickets.Count,
             openCount = tickets.Count(t => OpenStatuses.Contains(t.Status)),
             affectedUsers = tickets.Select(t => t.ReporterId).Distinct().Count(),
-            tickets = tickets.Select(t => new
+            // Çalışan bilinen sorunları görür ama başkalarının talep listesini/adını görmez (sadece kendi talebi)
+            tickets = tickets.Where(t => IsSupport || t.ReporterId == Me).Select(t => new
             {
                 t.Id, t.Title, t.Status, t.CreatedAt, reporterName = names.GetValueOrDefault(t.ReporterId),
             }),
