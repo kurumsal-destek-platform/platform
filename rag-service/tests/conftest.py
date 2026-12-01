@@ -7,6 +7,8 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+TEST_KEY = "test-anahtari"
+
 ARTICLES = {
     "anka": [
         (
@@ -69,6 +71,7 @@ def rag(monkeypatch):
 
     monkeypatch.setattr(main, "chat", no_llm)
     main._tenants.clear()
+    monkeypatch.setattr(main, "INTERNAL_API_KEY", TEST_KEY)
     from fastapi.testclient import TestClient
 
-    return TestClient(main.app)
+    return TestClient(main.app, headers={"x-internal-key": TEST_KEY})

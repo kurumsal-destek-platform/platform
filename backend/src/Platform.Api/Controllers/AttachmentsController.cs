@@ -64,7 +64,7 @@ public class AttachmentsController : ApiControllerBase
         {
             TicketId = ticketId, WorkItemId = workItemId,
             FileName = Path.GetFileName(file.FileName),   // yol içeren adlara karşı
-            ContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
+            ContentType = SecurityRules.SafeContentType(file.FileName),
             Size = file.Length, UploadedBy = Me,
             StoredName = $"{Guid.NewGuid():N}{ext}",    // diskte tahmin edilemeyen ad
         };
@@ -132,7 +132,7 @@ public class AttachmentsController : ApiControllerBase
         if (a is null || !await CanSeeAsync(a)) return NotFound();
         var path = Path.Combine(_dir, a.StoredName);
         if (!System.IO.File.Exists(path)) return NotFound(new { message = "Dosya sunucuda bulunamadı." });
-        return PhysicalFile(path, a.ContentType, a.FileName);
+        return PhysicalFile(path, SecurityRules.SafeContentType(a.FileName), a.FileName);   // eski kayıtlarda da güvenli tür
     }
 
     [HttpDelete("attachments/{id:guid}")]
