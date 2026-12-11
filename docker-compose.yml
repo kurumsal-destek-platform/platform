@@ -63,6 +63,7 @@ services:
       Rag__ApiKey: ${RAG_API_KEY:-gelistirme-rag-anahtari-degistirin}
       # Dışarıdan yeni şirket hesabı açılabilsin mi? Tek firmaya kurulumda false (çalışanlar davetle gelir)
       Auth__AllowSignup: ${ALLOW_SIGNUP:-true}
+      DataProtection__KeysPath: /app/keys
       # Demo e-posta kutusu (Mailpit) şifreli; API gelen kutusunu bu bilgiyle okur
       Mail__Inbound__MailpitAuth: ${MAILPIT_AUTH:-esenn:demo-posta}
       Logging__LogLevel__Microsoft.AspNetCore.Authentication: "Debug"
@@ -73,6 +74,7 @@ services:
       - "127.0.0.1:5235:8080"
     volumes:
       - uploads:/app/uploads   # ekler konteyner yeniden kurulunca kaybolmasın
+      - keys:/app/keys         # iki adımlı doğrulama anahtarlarını çözen şifreleme anahtarları (yedekleyin)
 
   # Sahte e-posta sunucusu: uygulamanın gönderdiği tüm mailleri web arayüzünde gösterir
   mailpit:
@@ -156,3 +158,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  keys:

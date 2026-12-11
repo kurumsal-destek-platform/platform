@@ -17,7 +17,7 @@ public record SetPasswordRequest(string Token, string Password);
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 [Route("api/auth")]
-public class AuthController : ApiControllerBase
+public partial class AuthController : ApiControllerBase
 {
     private const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockoutTime = TimeSpan.FromMinutes(15);
@@ -29,9 +29,11 @@ public class AuthController : ApiControllerBase
     private static readonly User DummyUser = new();
     private static readonly string DummyHash = new PasswordHasher<User>().HashPassword(DummyUser, Guid.NewGuid().ToString());
 
-    public AuthController(AppDbContext db, JwtSettings jwt, IEmailSender mail, IConfiguration cfg) : base(db)
+    private readonly MfaSecretProtector _mfa;
+
+    public AuthController(AppDbContext db, JwtSettings jwt, IEmailSender mail, IConfiguration cfg, MfaSecretProtector mfa) : base(db)
     {
-        _jwt = jwt; _mail = mail; _cfg = cfg;
+        _jwt = jwt; _mail = mail; _cfg = cfg; _mfa = mfa;
     }
 
     private static string Normalize(string email) => (email ?? "").Trim().ToLowerInvariant();
@@ -40,13 +42,14 @@ public class AuthController : ApiControllerBase
     private Task<User?> FindByEmail(string email) =>
         Db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Email == Normalize(email));
 
-    private async Task<object> SessionAsync(User user, bool remember)
+    private async Task<object> SessionAsync(User user, bool remember, int? recoveryCodesLeft = null)
     {
         var tenant = await Db.Tenants.FindAsync(user.TenantId);
         return new
         {
             token = TokenService.Create(user, _jwt, remember),
-            user = new { user.Id, user.Email, user.FullName, user.Role, user.Department, user.TenantId, tenantName = tenant?.Name, user.ThemeColor, user.ThemeMode },
+            user = new { user.Id, user.Email, user.FullName, user.Role, user.Department, user.TenantId, tenantName = tenant?.Name, user.ThemeColor, user.ThemeMode, user.MfaEnabled },
+            recoveryCodesLeft,   // sadece kurtarma koduyla girişte dolu (az kaldıysa yenilemesi önerilir)
         };
     }
 
@@ -96,7 +99,7 @@ public class AuthController : ApiControllerBase
         user.LockoutEnd = null;
         user.LastLoginAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
-        return Ok(await SessionAsync(user, req.RememberMe));
+        return Ok(await CompleteLoginAsync(user, req.RememberMe));
     }
 
     // ---------------- Şirket hesabı oluşturma (yeni tenant + ilk yönetici) ----------------
@@ -137,7 +140,7 @@ public class AuthController : ApiControllerBase
         user.EmailConfirmed = true;
         t.UsedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
-        return Ok(await SessionAsync(user, false));
+        return Ok(await CompleteLoginAsync(user, false));
     }
 
     [AllowAnonymous, EnableRateLimiting("auth")]
@@ -204,7 +207,8 @@ public class AuthController : ApiControllerBase
         user.LastLoginAt = DateTime.UtcNow;
         t.UsedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
-        return Ok(await SessionAsync(user, false));
+        // Şifre sıfırlama bağlantısı iki adımlı doğrulamayı atlatamaz: MFA açıksa kod da istenir
+        return Ok(await CompleteLoginAsync(user, false));
     }
 
     // ---------------- Oturum açıkken ----------------
@@ -214,7 +218,13 @@ public class AuthController : ApiControllerBase
         var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == Me);
         if (user is null) return Unauthorized();
         var tenant = await Db.Tenants.FindAsync(user.TenantId);
-        return Ok(new { user.Id, user.Email, user.FullName, user.Role, user.Department, user.TenantId, tenantName = tenant?.Name, user.LastLoginAt, user.ThemeColor, user.ThemeMode });
+        var requireMfa = await Db.TenantSettings.AnyAsync(x => x.RequireMfa);
+        return Ok(new
+        {
+            user.Id, user.Email, user.FullName, user.Role, user.Department, user.TenantId, tenantName = tenant?.Name, user.LastLoginAt,
+            user.ThemeColor, user.ThemeMode, user.MfaEnabled, tenantRequiresMfa = requireMfa,
+            mfaSetupRequired = requireMfa && !user.MfaEnabled,   // arayüz kullanıcıyı kurulum ekranına götürür
+        });
     }
 
     // Profil > Görünüm: tema rengi ve açık/koyu tercihi hesaba kaydedilir (her cihazda aynı)

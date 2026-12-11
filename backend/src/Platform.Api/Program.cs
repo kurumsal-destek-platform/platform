@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -96,12 +97,22 @@ builder.Services
                 if (!Guid.TryParse(sub, out var userId)) { ctx.Fail("Geçersiz token"); return; }
                 var db = ctx.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
                 var user = await db.Users.IgnoreQueryFilters().AsNoTracking()
-                    .Where(u => u.Id == userId).Select(u => new { u.IsActive, u.SecurityStamp }).FirstOrDefaultAsync();
-                if (user is null || !user.IsActive || user.SecurityStamp != stamp) ctx.Fail("Oturum geçersiz");
+                    .Where(u => u.Id == userId).Select(u => new { u.IsActive, u.SecurityStamp, u.MfaEnabled, u.TenantId }).FirstOrDefaultAsync();
+                if (user is null || !user.IsActive || user.SecurityStamp != stamp) { ctx.Fail("Oturum geçersiz"); return; }
+                // Firma MFA'yı zorunlu tuttuysa ve kullanıcı henüz kurmadıysa: sadece kurulum uçlarına izin (MfaSetupGate)
+                if (!user.MfaEnabled && await db.TenantSettings.IgnoreQueryFilters().AnyAsync(x => x.TenantId == user.TenantId && x.RequireMfa))
+                    ctx.HttpContext.Items[MfaSetupGate.Key] = true;
             },
         };
     });
 builder.Services.AddAuthorization();
+
+// MFA gizli anahtarlarını şifreleyen anahtarlar diskte (Docker'da "keys" birimi) kalıcı tutulur;
+// konteyner yeniden kurulunca kaybolursa kayıtlı MFA anahtarları okunamaz (Admin sıfırlar)
+builder.Services.AddDataProtection()
+    .SetApplicationName("ESENN")
+    .PersistKeysToFileSystem(new DirectoryInfo(builder.Configuration["DataProtection:KeysPath"] ?? Path.Combine(AppContext.BaseDirectory, "keys")));
+builder.Services.AddSingleton<MfaSecretProtector>();
 
 // Giriş, şifre sıfırlama gibi uçlara IP başına dakikada 10 istek (kaba kuvvet denemelerine karşı)
 builder.Services.AddRateLimiter(o =>
@@ -179,6 +190,7 @@ if (app.Environment.IsDevelopment())
 app.UseCors("fe");
 app.UseAuthentication();
 app.UseRateLimiter();   // kimlikten sonra: genel sınır kullanıcı bazında sayılsın
+app.UseMfaSetupGate();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<LiveHub>("/hubs/live");

@@ -70,6 +70,12 @@ public class User : ITenantEntity
     public bool EmailConfirmed { get; set; }
     public int FailedLoginCount { get; set; }
     public DateTime? LockoutEnd { get; set; }
+    // İki adımlı doğrulama (TOTP). MfaSecret şifreli saklanır; kurulum bitene kadar MfaEnabled=false.
+    public bool MfaEnabled { get; set; }
+    public string? MfaSecret { get; set; }
+    public string[] MfaRecoveryCodes { get; set; } = Array.Empty<string>();   // tek kullanımlık kodların özetleri
+    public long MfaLastStep { get; set; }                                     // aynı kod iki kez kullanılamasın
+    public DateTime? MfaEnabledAt { get; set; }
     // Şifre değişince yenilenir; eski JWT'ler geçersiz olur
     public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
@@ -81,6 +87,7 @@ public static class TokenPurposes
     public const string ResetPassword = "reset";
     public const string Invite = "invite";
     public const string VerifyEmail = "verify";
+    public const string MfaChallenge = "mfa";   // şifre doğru, kod bekleniyor (5 dk, tek kullanımlık)
 }
 
 // Şifre sıfırlama / davet / e-posta doğrulama bağlantıları. Token'ın kendisi değil, SHA-256 özeti saklanır.
@@ -231,6 +238,7 @@ public class TenantSettings : ITenantEntity
     public double HourlyCost { get; set; } = 450;         // destek personelinin saatlik maliyeti (TL)
     public double MinutesPerTicket { get; set; } = 35;    // bir ticket'ın ortalama destek emeği
     public bool WeeklyDigest { get; set; } = true;        // pazartesi 09:00 yönetici özeti e-postası
+    public bool RequireMfa { get; set; }                  // açıksa herkes iki adımlı doğrulama kurmadan çalışamaz
     public DateTime? LastDigestAt { get; set; }           // son gönderim (aynı hafta tekrar gitmesin)
 }
 
