@@ -31,6 +31,7 @@ public class UsersController : ApiControllerBase
         {
             u.Id, u.FullName, u.Email, u.Role, u.Department, u.Expertise, u.IsActive, u.LastLoginAt, u.CreatedAt,
             invited = u.PasswordHash == "",
+            u.MfaEnabled,
             locked = u.LockoutEnd > DateTime.UtcNow,
         }));
     }
@@ -139,6 +140,23 @@ public class UsersController : ApiControllerBase
         if (user.Role == Roles.Admin && MyRole != Roles.Admin) return Forbidden("Admin hesabını sadece Admin değiştirebilir.");
         user.IsActive = req.IsActive;
         if (!req.IsActive) user.SecurityStamp = Guid.NewGuid().ToString("N"); // açık oturumları hemen kapat
+        await Db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // Telefonunu kaybeden ve kurtarma kodu da olmayan kullanıcı için (sadece Admin). Kullanıcının tüm oturumları kapanır;
+    // firma MFA'yı zorunlu tutuyorsa bir sonraki girişte yeniden kurar. Denetim kaydına düşer.
+    [HttpPost("{id:guid}/mfa/reset")]
+    public async Task<IActionResult> ResetMfa(Guid id)
+    {
+        if (MyRole != Roles.Admin) return Forbidden("İki adımlı doğrulamayı sadece Admin sıfırlayabilir.");
+        if (id == Me) return BadRequest(new { message = "Kendi doğrulamanızı Profil > Güvenlik'ten yönetin." });
+        var user = await Db.Users.FirstOrDefaultAsync(u => u.Id == id);
+        if (user is null) return NotFound();
+        AuthController.ClearMfa(user);
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        Events.Notify(Db, user.TenantId, user.Id, Me, "İki adımlı doğrulamanız sıfırlandı",
+            "Yöneticiniz doğrulamanızı sıfırladı. Bu işlemi siz istemediyseniz hemen bildirin.", "/profile");
         await Db.SaveChangesAsync();
         return NoContent();
     }

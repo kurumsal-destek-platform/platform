@@ -34,6 +34,13 @@ public class AuditFilter : IAsyncActionFilter
         (new(@"^GET /api/privacy/me/export$"), "KVKK: Kendi verisini indirdi"),
         (new(@"^POST /api/privacy/users/[^/]+/anonymize$"), "KVKK: Kullanıcının kişisel verisini sildi"),
         (new(@"^POST /api/privacy/shield/scan$"), "KVKK: Geçmiş kayıtları hassas veri için taradı"),
+        (new(@"^POST /api/auth/login/mfa$"), "Giriş: iki adımlı doğrulama"),
+        (new(@"^POST /api/auth/mfa/setup$"), "İki adımlı doğrulama kurulumunu başlattı"),
+        (new(@"^POST /api/auth/mfa/enable$"), "İki adımlı doğrulamayı açtı"),
+        (new(@"^POST /api/auth/mfa/disable$"), "İki adımlı doğrulamayı kapattı"),
+        (new(@"^POST /api/auth/mfa/recovery-codes$"), "Yeni kurtarma kodları oluşturdu"),
+        (new(@"^PUT /api/auth/mfa/policy$"), "Firma politikası: iki adımlı doğrulama zorunluluğu"),
+        (new(@"^POST /api/users/[^/]+/mfa/reset$"), "Kullanıcının iki adımlı doğrulamasını sıfırladı"),
         (new(@"^GET /api/privacy/shield/report$"), "KVKK: Veri kalkanı raporunu görüntüledi"),
         (new(@"^POST /api/tickets$"), "Ticket oluşturdu"),
         (new(@"^PUT /api/tickets/[^/]+/assignee$"), "Ticket atadı"),
@@ -91,6 +98,17 @@ public class AuditFilter : IAsyncActionFilter
                 if (user is null) return;   // olmayan hesap: hangi firmaya yazacağımızı bilemeyiz
                 userId = user.Id; tenantId = user.TenantId; name = user.FullName;
                 action = code < 400 ? "Giriş yaptı" : code == 429 ? "Çok fazla giriş denemesi" : "Giriş başarısız";
+            }
+            // İki adımlı girişin ikinci adımı: kullanıcı, giriş biletinden bulunur (bilet kullanılmış olsa da)
+            else if (path == "/api/auth/login/mfa" && ctx.ActionArguments.Values.FirstOrDefault() is Controllers.MfaLoginRequest mreq)
+            {
+                var hash = AuthTokens.Hash((mreq.MfaToken ?? "").Trim());
+                var uid = await _db.AuthTokens.AsNoTracking().Where(x => x.TokenHash == hash).Select(x => (Guid?)x.UserId).FirstOrDefaultAsync();
+                var user = uid is null ? null : await _db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == uid);
+                if (user is null) return;
+                userId = user.Id; tenantId = user.TenantId; name = user.FullName;
+                action = code < 400 ? (mreq.RecoveryCode is { Length: > 0 } ? "Giriş yaptı (kurtarma koduyla)" : "Giriş yaptı (iki adımlı)")
+                    : code == 429 ? "Çok fazla giriş denemesi" : "İki adımlı doğrulama kodu hatalı";
             }
             else if (code >= 400 && code != 403) return;   // başarısız normal işlemler gürültü; yetkisiz deneme (403) kayda değer
             if (tenantId == Guid.Empty) return;

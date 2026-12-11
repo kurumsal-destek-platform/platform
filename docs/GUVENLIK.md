@@ -63,3 +63,25 @@ MAILPIT_AUTH=<kullanıcı:şifre>   # Mailpit kullanılıyorsa
 - Sunucu diskini şifreleyin (BitLocker / LUKS): `backups/` klasöründeki günlük yedekler tüm veriyi içerir.
 - Uygulamayı HTTPS arkasında yayınlayın (kurumun ters proxy'si ya da sertifikalı nginx); HTTPS'te tarayıcıya HSTS başlığı otomatik gider.
 - Gerçek e-posta kanalında (SMTP/IMAP) sağlayıcının SPF/DKIM doğrulamasını açık tutun; e-postayla gelen talepte gönderen adresi bu doğrulamaya dayanır.
+
+## İki adımlı doğrulama (MFA)
+
+Telefon uygulamasıyla (Google Authenticator, Microsoft Authenticator vb.) 30 saniyede bir değişen 6 haneli kod. Standart: TOTP (RFC 6238).
+
+- **Kullanıcı:** Profil > Güvenlik'ten açar; QR kodu okutur, ilk kodu girer, 10 tek kullanımlık kurtarma kodu alır (sadece bir kez gösterilir).
+- **Giriş:** Şifre doğruysa oturum açılmaz, kod istenir. Yanlış kodlar da şifre gibi sayılır (5 hatada 15 dk kilit). Aynı kod ikinci kez kullanılamaz.
+- **Şifre sıfırlama ve e-posta doğrulama** bağlantıları MFA'yı atlatamaz: MFA açıksa kod yine istenir.
+- **Firma politikası:** Admin "MFA zorunlu" açarsa (önce kendi hesabında açmış olmalı), kurmamış kullanıcı kurulumu bitirene kadar başka hiçbir işlem yapamaz. Politika açıldığı anda tüm açık oturumlarda geçerlidir.
+- **Telefon kayboldu:** Kurtarma koduyla girer. O da yoksa Admin, Kullanıcılar sayfasından MFA'yı sıfırlar; kullanıcının tüm oturumları kapanır, kendisine bildirim gider, denetim kaydına yazılır.
+- **Saklama:** Gizli anahtar veritabanında şifreli durur (ASP.NET Data Protection); kurtarma kodlarının sadece özetleri tutulur. Şifre çözme anahtarları API'nin `keys` biriminde: **veritabanı yedeğiyle birlikte bu birimi de yedekleyin**, yoksa geri yüklemeden sonra herkesin MFA'sı Admin tarafından sıfırlanmalıdır.
+
+| Uç | Ne yapar |
+|---|---|
+| `POST /api/auth/login` | MFA açıksa `{mfaRequired, mfaToken}` döner (5 dk, tek kullanımlık) |
+| `POST /api/auth/login/mfa` | `mfaToken` + `code` (ya da `recoveryCode`) → oturum |
+| `POST /api/auth/mfa/setup` | Gizli anahtar + QR adresi (`otpauthUri`) |
+| `POST /api/auth/mfa/enable` | İlk kodla açar, kurtarma kodlarını döner |
+| `POST /api/auth/mfa/disable` | Şifre + kod ister; firma zorunlu tutuyorsa kapanmaz |
+| `POST /api/auth/mfa/recovery-codes` | Yeni 10 kod (eskiler geçersiz) |
+| `PUT /api/auth/mfa/policy` | Admin: firma için zorunlu/serbest |
+| `POST /api/users/{id}/mfa/reset` | Admin: kayıp telefon için sıfırlama |

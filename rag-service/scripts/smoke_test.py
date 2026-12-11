@@ -8,9 +8,12 @@ e-posta kanalını denemek için "[Otomatik test]" başlıklı bir ticket açıl
 """
 
 import base64
+import hashlib
+import hmac
 import io
 import os
 import smtplib
+import struct
 import sys
 import time
 import uuid
@@ -661,6 +664,43 @@ def _():
     r = auth_post("/api/auth/login", {"email": "yok-boyle-biri@anka.com", "password": "x"})
     assert r.status_code == 401 and "hatalı" in r.text, f"olmayan hesap farklı cevap verdi: {r.text[:80]}"
     return OK, "uzun metin 400 · joker arama etkisiz · olmayan hesap genel mesaj"
+
+
+def totp(secret_b32: str, at: float | None = None) -> str:
+    """Doğrulama uygulamasının ürettiği 6 haneli kod (RFC 6238), test için."""
+    key = base64.b32decode(secret_b32 + "=" * (-len(secret_b32) % 8))
+    step = int((at or time.time()) // 30)
+    h = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    o = h[-1] & 0x0F
+    return f"{(struct.unpack('>I', h[o : o + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
+
+
+@check("İki adımlı doğrulama (MFA)")
+def _():
+    tok, _ = login("pinar@anka.com")
+    r = c.post(f"{API}/api/auth/mfa/setup", headers=H(tok))
+    assert r.status_code == 200, f"kurulum HTTP {r.status_code}"
+    secret = r.json()["secret"]
+    r = c.post(f"{API}/api/auth/mfa/enable", json={"code": totp(secret)}, headers=H(tok))
+    assert r.status_code == 200, f"açma HTTP {r.status_code}: {r.text[:80]}"
+    codes = r.json()["recoveryCodes"]
+    try:
+        j = auth_post("/api/auth/login", {"email": "pinar@anka.com", "password": PASSWORD}).json()
+        assert j.get("mfaRequired") and not j.get("token"), "MFA açıkken şifreyle tek başına oturum açıldı"
+        bad = auth_post("/api/auth/login/mfa", {"mfaToken": j["mfaToken"], "code": "000000"})
+        assert bad.status_code == 401, f"yanlış kod kabul edildi (HTTP {bad.status_code})"
+        ok = auth_post("/api/auth/login/mfa", {"mfaToken": j["mfaToken"], "recoveryCode": codes[0]})
+        assert ok.status_code == 200 and ok.json().get("token"), f"kurtarma kodu HTTP {ok.status_code}"
+        left = ok.json().get("recoveryCodesLeft")
+        again = auth_post("/api/auth/login", {"email": "pinar@anka.com", "password": PASSWORD}).json()
+        reuse = auth_post("/api/auth/login/mfa", {"mfaToken": again["mfaToken"], "recoveryCode": codes[0]})
+        assert reuse.status_code == 401, "aynı kurtarma kodu ikinci kez kullanıldı"
+        return OK, f"şifre tek başına yetmiyor · yanlış kod 401 · kurtarma kodu tek kullanımlık ({left} kaldı)"
+    finally:
+        # Demo hesabı eski hâline: Admin sıfırlar (kayıp telefon senaryosu)
+        atok, _ = login("admin@anka.com")
+        uid = next(u["id"] for u in c.get(f"{API}/api/users", headers=H(atok)).json() if u["email"] == "pinar@anka.com")
+        assert c.post(f"{API}/api/users/{uid}/mfa/reset", headers=H(atok)).status_code == 204, "Admin MFA sıfırlayamadı"
 
 
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
