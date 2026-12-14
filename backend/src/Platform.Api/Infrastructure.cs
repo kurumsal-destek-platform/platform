@@ -27,9 +27,11 @@ public record JwtSettings(string Key);
 
 public static class TokenService
 {
-    public static string Create(User u, JwtSettings s, bool remember = false)
+    // sid: oturum kaydı (UserSessions) — oturum kapatılınca bu token da anında geçersiz olur.
+    // life: çerezli oturumda kısa (15 dk), eski başlıklı kullanımda 12 saat / 7 gün.
+    public static string Create(User u, JwtSettings s, bool remember = false, Guid? sid = null, TimeSpan? life = null)
     {
-        var claims = new[]
+        var claims = new List<Claim>
         {
             new Claim("sub", u.Id.ToString()),
             new Claim("tenant_id", u.TenantId.ToString()),
@@ -38,10 +40,11 @@ public static class TokenService
             new Claim("email", u.Email),
             new Claim("stamp", u.SecurityStamp),
         };
+        if (sid is Guid id) claims.Add(new Claim("sid", id.ToString()));
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(s.Key));
         var token = new JwtSecurityToken(
             claims: claims,
-            expires: remember ? DateTime.UtcNow.AddDays(7) : DateTime.UtcNow.AddHours(12),
+            expires: DateTime.UtcNow.Add(life ?? (remember ? TimeSpan.FromDays(7) : TimeSpan.FromHours(12))),
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
         return new JwtSecurityTokenHandler().WriteToken(token);
     }

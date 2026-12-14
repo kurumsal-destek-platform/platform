@@ -32,6 +32,7 @@ public class AppDbContext : DbContext
     public DbSet<SavedFilter> SavedFilters => Set<SavedFilter>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<AuthToken> AuthTokens => Set<AuthToken>();
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<Incident> Incidents => Set<Incident>();
     public DbSet<AssistantQuery> AssistantQueries => Set<AssistantQuery>();
     public DbSet<SlaPolicy> SlaPolicies => Set<SlaPolicy>();
@@ -78,6 +79,9 @@ public class AppDbContext : DbContext
         b.Entity<ArticleRevision>().HasIndex(e => new { e.ArticleId, e.Version });
         b.Entity<WorkItemLink>().HasIndex(x => x.SourceId);
         b.Entity<AuthToken>().HasIndex(x => x.TokenHash).IsUnique();
+        b.Entity<UserSession>().HasIndex(x => x.CurrentHash).IsUnique();
+        b.Entity<UserSession>().HasIndex(x => x.PreviousHash);
+        b.Entity<UserSession>().HasIndex(x => x.UserId);
         b.Entity<WorkItemLink>().HasIndex(x => x.TargetId);
         b.Entity<ActivityLog>().HasIndex(x => x.WorkItemId);
         b.Entity<Notification>().HasIndex(x => new { x.UserId, x.IsRead });

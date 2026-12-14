@@ -47,7 +47,12 @@ def _internal_auth(req: httpx.Request) -> None:
         req.headers["authorization"] = "Basic " + base64.b64encode(MAIL_AUTH.encode()).decode()
 
 
-c = httpx.Client(timeout=30, event_hooks={"request": [_internal_auth]})
+def _forget_cookies(_: httpx.Response) -> None:
+    """Ana istemci oturum çerezlerini saklamaz: her kontrol kimliğini Authorization başlığıyla açıkça verir."""
+    c.cookies.clear()
+
+
+c = httpx.Client(timeout=30, event_hooks={"request": [_internal_auth], "response": [_forget_cookies]})
 
 
 def check(name: str):
@@ -701,6 +706,36 @@ def _():
         atok, _ = login("admin@anka.com")
         uid = next(u["id"] for u in c.get(f"{API}/api/users", headers=H(atok)).json() if u["email"] == "pinar@anka.com")
         assert c.post(f"{API}/api/users/{uid}/mfa/reset", headers=H(atok)).status_code == 204, "Admin MFA sıfırlayamadı"
+
+
+@check("Çerezli oturum (httpOnly, CSRF, yenileme, çıkış)")
+def _():
+    b = httpx.Client(timeout=30)  # tarayıcı gibi: çerezleri saklar, Authorization başlığı göndermez
+    r = b.post(f"{API}/api/auth/login", json={"email": "yonetici@anka.com", "password": PASSWORD})
+    if r.status_code == 429:
+        time.sleep(61)
+        r = b.post(f"{API}/api/auth/login", json={"email": "yonetici@anka.com", "password": PASSWORD})
+    assert r.status_code == 200, f"giriş HTTP {r.status_code}"
+    sc = " | ".join(r.headers.get_list("set-cookie")).lower()
+    for name in ("esenn_at=", "esenn_rt=", "esenn_csrf="):
+        assert name in sc, f"{name} çerezi gelmedi"
+    assert sc.count("httponly") >= 2, "erişim/yenileme çerezi HttpOnly değil"
+    csrf = {"x-csrf-token": b.cookies.get("esenn_csrf")}
+    assert b.get(f"{API}/api/auth/me").status_code == 200, "çerezle /me açılmadı"
+    no = b.post(f"{API}/api/notifications/read-all")
+    assert no.status_code == 403 and "csrf" in no.text, f"CSRF başlığı olmadan değişiklik kabul edildi (HTTP {no.status_code})"
+    assert b.post(f"{API}/api/notifications/read-all", headers=csrf).status_code < 300, "CSRF başlığıyla istek reddedildi"
+    old_rt = b.cookies.get("esenn_rt", path="/api/auth")
+    ref = b.post(f"{API}/api/auth/refresh", headers=csrf)
+    assert ref.status_code == 200, f"yenileme HTTP {ref.status_code}"
+    assert b.cookies.get("esenn_rt", path="/api/auth") != old_rt, "yenileme anahtarı değişmedi (rotation yok)"
+    sessions = b.get(f"{API}/api/auth/sessions").json()
+    assert any(x["current"] for x in sessions), "açık oturumlar listesinde bu cihaz yok"
+    stolen = b.cookies.get("esenn_at")
+    assert b.post(f"{API}/api/auth/logout", headers=csrf).status_code == 204, "çıkış başarısız"
+    after = httpx.get(f"{API}/api/auth/me", headers={"cookie": f"esenn_at={stolen}"}, timeout=15)
+    assert after.status_code == 401, f"çıkıştan sonra eski erişim çerezi hâlâ geçerli (HTTP {after.status_code})"
+    return OK, f"HttpOnly çerez · CSRF 403 · anahtar döndü · {len(sessions)} açık oturum · çıkışta anında geçersiz"
 
 
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
