@@ -42,16 +42,28 @@ public partial class AuthController : ApiControllerBase
     private Task<User?> FindByEmail(string email) =>
         Db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Email == Normalize(email));
 
+    // Oturum açar: cihaz kaydı + httpOnly çerezler. Eski (başlıkla token gönderen) istemciler için token gövdede de
+    // döner; frontend çereze geçince Auth:BodyToken=false ile kapatılır.
     private async Task<object> SessionAsync(User user, bool remember, int? recoveryCodesLeft = null)
     {
         var tenant = await Db.Tenants.FindAsync(user.TenantId);
+        var (session, raw) = await SessionService.OpenAsync(Db, HttpContext, user, remember);
+        var csrf = SessionCookies.NewSecret();
+        SessionCookies.SetAccess(HttpContext, TokenService.Create(user, _jwt, remember, session.Id, SessionCookies.AccessLife));
+        SessionCookies.SetRefresh(HttpContext, raw, csrf, session);
+        await Db.SaveChangesAsync();
         return new
         {
-            token = TokenService.Create(user, _jwt, remember),
+            token = _cfg.GetValue("Auth:BodyToken", true) ? TokenService.Create(user, _jwt, remember, session.Id) : null,
             user = new { user.Id, user.Email, user.FullName, user.Role, user.Department, user.TenantId, tenantName = tenant?.Name, user.ThemeColor, user.ThemeMode, user.MfaEnabled },
             recoveryCodesLeft,   // sadece kurtarma koduyla girişte dolu (az kaldıysa yenilemesi önerilir)
         };
     }
+
+    // Bu kullanıcının bütün oturum kayıtlarını kapatır (şifre değişti, tüm cihazlardan çıkış…)
+    private Task RevokeAllSessionsAsync(Guid userId, string reason) =>
+        Db.UserSessions.Where(x => x.UserId == userId && x.RevokedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.RevokedAt, DateTime.UtcNow).SetProperty(x => x.RevokedReason, reason));
 
     // ---------------- Giriş ----------------
     [AllowAnonymous, EnableRateLimiting("auth")]
@@ -207,6 +219,7 @@ public partial class AuthController : ApiControllerBase
         user.LastLoginAt = DateTime.UtcNow;
         t.UsedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
+        await RevokeAllSessionsAsync(user.Id, "Şifre sıfırlandı");
         // Şifre sıfırlama bağlantısı iki adımlı doğrulamayı atlatamaz: MFA açıksa kod da istenir
         return Ok(await CompleteLoginAsync(user, false));
     }
@@ -262,6 +275,7 @@ public partial class AuthController : ApiControllerBase
         user.PasswordHash = _hasher.HashPassword(user, req.NewPassword);
         user.SecurityStamp = Guid.NewGuid().ToString("N");
         await Db.SaveChangesAsync();
+        await RevokeAllSessionsAsync(user.Id, "Şifre değişti");
         // Bu cihazda oturum devam etsin diye yeni token
         return Ok(await SessionAsync(user, false));
     }
@@ -274,6 +288,8 @@ public partial class AuthController : ApiControllerBase
         if (user is null) return Unauthorized();
         user.SecurityStamp = Guid.NewGuid().ToString("N");
         await Db.SaveChangesAsync();
+        await RevokeAllSessionsAsync(user.Id, "Tüm cihazlardan çıkış");
+        SessionCookies.Clear(HttpContext);
         return NoContent();
     }
 }

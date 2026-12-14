@@ -88,6 +88,10 @@ builder.Services
                 var token = ctx.Request.Query["access_token"];
                 if (!string.IsNullOrEmpty(token) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs"))
                     ctx.Token = token;
+                // Çerezli oturum: başlık yoksa httpOnly erişim çerezi kullanılır (SignalR dahil)
+                else if (string.IsNullOrEmpty(ctx.Request.Headers.Authorization) &&
+                         ctx.Request.Cookies.TryGetValue(SessionCookies.Access, out var c) && !string.IsNullOrEmpty(c))
+                    ctx.Token = c;
                 return Task.CompletedTask;
             },
             OnTokenValidated = async ctx =>
@@ -99,6 +103,10 @@ builder.Services
                 var user = await db.Users.IgnoreQueryFilters().AsNoTracking()
                     .Where(u => u.Id == userId).Select(u => new { u.IsActive, u.SecurityStamp, u.MfaEnabled, u.TenantId }).FirstOrDefaultAsync();
                 if (user is null || !user.IsActive || user.SecurityStamp != stamp) { ctx.Fail("Oturum geçersiz"); return; }
+                // Oturum kapatıldıysa (çıkış, "bu cihazı kapat", çalıntı tespiti) token süresi dolmadan da geçersiz
+                if (Guid.TryParse(ctx.Principal?.FindFirst("sid")?.Value, out var sid) &&
+                    !await db.UserSessions.AnyAsync(x => x.Id == sid && x.RevokedAt == null && x.ExpiresAt > DateTime.UtcNow))
+                { ctx.Fail("Oturum kapatıldı"); return; }
                 // Firma MFA'yı zorunlu tuttuysa ve kullanıcı henüz kurmadıysa: sadece kurulum uçlarına izin (MfaSetupGate)
                 if (!user.MfaEnabled && await db.TenantSettings.IgnoreQueryFilters().AnyAsync(x => x.TenantId == user.TenantId && x.RequireMfa))
                     ctx.HttpContext.Items[MfaSetupGate.Key] = true;
@@ -188,6 +196,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 app.UseCors("fe");
+app.UseCsrfProtection();
 app.UseAuthentication();
 app.UseRateLimiter();   // kimlikten sonra: genel sınır kullanıcı bazında sayılsın
 app.UseMfaSetupGate();

@@ -35,6 +35,8 @@ public class AuditFilter : IAsyncActionFilter
         (new(@"^POST /api/privacy/users/[^/]+/anonymize$"), "KVKK: Kullanıcının kişisel verisini sildi"),
         (new(@"^POST /api/privacy/shield/scan$"), "KVKK: Geçmiş kayıtları hassas veri için taradı"),
         (new(@"^POST /api/auth/login/mfa$"), "Giriş: iki adımlı doğrulama"),
+        (new(@"^POST /api/auth/logout$"), "Çıkış yaptı"),
+        (new(@"^DELETE /api/auth/sessions/"), "Bir cihazdaki oturumu kapattı"),
         (new(@"^POST /api/auth/mfa/setup$"), "İki adımlı doğrulama kurulumunu başlattı"),
         (new(@"^POST /api/auth/mfa/enable$"), "İki adımlı doğrulamayı açtı"),
         (new(@"^POST /api/auth/mfa/disable$"), "İki adımlı doğrulamayı kapattı"),
@@ -65,7 +67,7 @@ public class AuditFilter : IAsyncActionFilter
     };
 
     // Çok sık ve düşük değerli işlemler: kayıt şişmesin
-    private static readonly Regex Skip = new(@"^/api/(notifications|kb/feedback|ocr|kb/import/preview|tickets/[^/]+/reply-draft|insights/knowledge-gaps/draft|auth/(check-token|forgot-password|resend-verification|me/appearance))");
+    private static readonly Regex Skip = new(@"^/api/(notifications|kb/feedback|ocr|kb/import/preview|tickets/[^/]+/reply-draft|insights/knowledge-gaps/draft|auth/(check-token|forgot-password|resend-verification|me/appearance|refresh))");
 
     public static string Describe(string method, string path)
     {

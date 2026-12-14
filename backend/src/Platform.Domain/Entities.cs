@@ -91,6 +91,27 @@ public static class TokenPurposes
 }
 
 // Şifre sıfırlama / davet / e-posta doğrulama bağlantıları. Token'ın kendisi değil, SHA-256 özeti saklanır.
+// Oturum (cihaz başına bir satır). Tarayıcıda httpOnly çerezde duran yenileme anahtarının sadece özeti tutulur;
+// her yenilemede anahtar değişir (rotation). Eski anahtar tekrar gelirse çalınmış sayılır ve oturum kapanır.
+public class UserSession
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public Guid TenantId { get; set; }
+    public string CurrentHash { get; set; } = "";
+    public string? PreviousHash { get; set; }
+    public DateTime? RotatedAt { get; set; }
+    public string Stamp { get; set; } = "";          // açılıştaki SecurityStamp: şifre değişince yenileme de geçersiz
+    public bool Remember { get; set; }
+    public string? UserAgent { get; set; }
+    public string? Ip { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime LastUsedAt { get; set; } = DateTime.UtcNow;
+    public DateTime ExpiresAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+    public string? RevokedReason { get; set; }
+}
+
 public class AuthToken
 {
     public Guid Id { get; set; } = Guid.NewGuid();
