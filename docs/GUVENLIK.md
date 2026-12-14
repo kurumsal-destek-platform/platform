@@ -85,3 +85,7 @@ Telefon uygulamasıyla (Google Authenticator, Microsoft Authenticator vb.) 30 sa
 | `POST /api/auth/mfa/recovery-codes` | Yeni 10 kod (eskiler geçersiz) |
 | `PUT /api/auth/mfa/policy` | Admin: firma için zorunlu/serbest |
 | `POST /api/users/{id}/mfa/reset` | Admin: kayıp telefon için sıfırlama |
+
+## Oturum güvenliği
+
+Ayrıntı ve frontend geçişi: [OTURUM.md](OTURUM.md). Özet: token httpOnly çerezde (JavaScript okuyamaz), 15 dakikalık erişim + her kullanımda değişen yenileme anahtarı, CSRF koruması (double-submit), çalıntı anahtar tespiti, cihaz bazında oturum listesi ve anında kapatma.
