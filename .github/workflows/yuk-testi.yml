@@ -1,0 +1,51 @@
+# Yük testi: ~100.000 talepli veritabanında 50/100/200 eşzamanlı kullanıcı + indeks karşılaştırması.
+# Uzun sürdüğü (~15 dk) için her PR'da değil, elle (Actions → yük testi → Run workflow) ya da ayda bir çalışır.
+# Rapor: işin özet sayfasında ve "yuk-testi-raporu" çıktısında (RAPOR.md + grafikler + sorgu planları).
+name: yük testi
+
+on:
+  workflow_dispatch:
+    inputs:
+      hedef:
+        description: "Veritabanındaki talep sayısı"
+        default: "100000"
+      sure:
+        description: "Her ölçümün sabit yük süresi"
+        default: "90s"
+      seviyeler:
+        description: "Eşzamanlı kullanıcı seviyeleri"
+        default: "50 100 200"
+  schedule:
+    - cron: "17 3 1 * *"
+
+jobs:
+  yuk:
+    name: k6 yük testi
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install matplotlib numpy
+      - name: Yük testi
+        env:
+          HEDEF: ${{ inputs.hedef || '100000' }}
+          SURE: ${{ inputs.sure || '90s' }}
+          SEVIYELER: ${{ inputs.seviyeler || '50 100 200' }}
+          ORTAM: "GitHub Actions (ubuntu-latest, 4 vCPU, 16 GB) — uygulama, veritabanı ve k6 aynı makinede"
+        run: bash loadtest/calistir.sh
+      - name: Özet
+        if: always()
+        run: '[ -f loadtest/sonuc/RAPOR.md ] && cat loadtest/sonuc/RAPOR.md >> "$GITHUB_STEP_SUMMARY" || true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuk-testi-raporu
+          path: loadtest/sonuc/
+      - name: Hata olursa loglar
+        if: failure()
+        run: docker compose logs --tail 200 api
+      - name: Kapat
+        if: always()
+        run: docker compose down -v
