@@ -216,6 +216,10 @@ namespace Platform.Infrastructure.Migrations
                     b.Property<DateTime>("At")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Ip")
                         .HasColumnType("text");
 
@@ -226,6 +230,13 @@ namespace Platform.Infrastructure.Migrations
                     b.Property<string>("Path")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("PrevHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("Seq")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("StatusCode")
                         .HasColumnType("integer");
@@ -243,6 +254,10 @@ namespace Platform.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "At");
+
+                    b.HasIndex("TenantId", "Seq")
+                        .IsUnique()
+                        .HasFilter("\"Seq\" > 0");
 
                     b.ToTable("AuditLogs");
                 });
@@ -1059,6 +1074,13 @@ namespace Platform.Infrastructure.Migrations
 
                     b.Property<bool>("RequireMfa")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("AuditPrunedHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("AuditPrunedThroughSeq")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("AuditRetentionDays")
                         .HasColumnType("integer");

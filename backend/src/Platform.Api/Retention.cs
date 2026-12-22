@@ -41,6 +41,16 @@ public class RetentionService : BackgroundService
         foreach (var s in await db.TenantSettings.IgnoreQueryFilters().ToListAsync(ct))
         {
             var auditCut = DateTime.UtcNow.AddDays(-Math.Max(s.AuditRetentionDays, 90));
+            // Silinecek en son kayıt zincirin yeni başlangıç noktası olur (doğrulama "eksik kayıt" demesin)
+            var lastOld = await db.AuditLogs.IgnoreQueryFilters().Where(a => a.TenantId == s.TenantId && a.At < auditCut && a.Hash != null)
+                .OrderByDescending(a => a.Seq).Select(a => new { a.Seq, a.Hash }).FirstOrDefaultAsync(ct);
+            if (lastOld is not null)
+            {
+                await db.AuditLogs.IgnoreQueryFilters().Where(a => a.TenantId == s.TenantId && a.Seq <= lastOld.Seq).ExecuteDeleteAsync(ct);
+                s.AuditPrunedThroughSeq = lastOld.Seq;
+                s.AuditPrunedHash = lastOld.Hash;
+                await db.SaveChangesAsync(ct);
+            }
             var removed = await db.AuditLogs.IgnoreQueryFilters().Where(a => a.TenantId == s.TenantId && a.At < auditCut).ExecuteDeleteAsync(ct);
             if (s.TicketRetentionDays is not int days) { if (removed > 0) _log.LogInformation("Saklama: {N} eski denetim kaydı silindi", removed); continue; }
 

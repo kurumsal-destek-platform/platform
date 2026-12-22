@@ -335,6 +335,11 @@ public class AuditLog : ITenantEntity
     public int StatusCode { get; set; }
     public string? Ip { get; set; }
     public DateTime At { get; set; } = DateTime.UtcNow;
+    // Değiştirilemezlik zinciri (AuditChain): firmaya özel sıra no, önceki kaydın özeti ve bu kaydın özeti.
+    // Özet, anahtarı veritabanında olmayan HMAC-SHA256'dır; satırı değiştiren ya da silen biri zinciri onaramaz.
+    public long Seq { get; set; }
+    public string? PrevHash { get; set; }
+    public string? Hash { get; set; }
 }
 
 // Önceliğe göre SLA hedefleri (mesai saati cinsinden)
@@ -364,6 +369,9 @@ public class TenantSettings : ITenantEntity
     // kapanmış talep içerikleri istenirse N gün sonra anonimleştirilir (sayılar ve raporlar kalır, metin ve ekler silinir).
     public int AuditRetentionDays { get; set; } = 730;
     public int? TicketRetentionDays { get; set; }
+    // Saklama politikası eski denetim kayıtlarını sildiğinde zincirin kaldığı yer (doğrulama buradan başlar)
+    public long AuditPrunedThroughSeq { get; set; }
+    public string? AuditPrunedHash { get; set; }
     public DateTime? LastDigestAt { get; set; }           // son gönderim (aynı hafta tekrar gitmesin)
 }
 

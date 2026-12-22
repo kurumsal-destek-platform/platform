@@ -134,12 +134,33 @@ public class SystemController : ApiControllerBase
 
         if (format == "csv")
         {
-            var sb = new StringBuilder("Zaman (UTC);Kullanıcı;İşlem;Yöntem;Adres;Sonuç;IP\n");
+            var sb = new StringBuilder("Sıra;Zaman (UTC);Kullanıcı;İşlem;Yöntem;Adres;Sonuç;IP;Özet\n");
             foreach (var a in rows)
-                sb.AppendLine(string.Join(';', a.At.ToString("yyyy-MM-dd HH:mm:ss"), Csv(a.UserName), Csv(a.Action), a.Method, Csv(a.Path), a.StatusCode, a.Ip));
+                sb.AppendLine(string.Join(';', a.Seq, a.At.ToString("yyyy-MM-dd HH:mm:ss"), Csv(a.UserName), Csv(a.Action), a.Method, Csv(a.Path), a.StatusCode, a.Ip, a.Hash));
             return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", $"denetim-kaydi-{DateTime.UtcNow:yyyyMMdd}.csv");
         }
-        return Ok(rows.Select(a => new { a.Id, a.At, a.UserId, a.UserName, a.Action, a.Method, a.Path, a.StatusCode, a.Ip }));
+        return Ok(rows.Select(a => new { a.Id, a.Seq, a.At, a.UserId, a.UserName, a.Action, a.Method, a.Path, a.StatusCode, a.Ip, hash = a.Hash }));
+    }
+
+    // Değiştirilemezlik kontrolü: firmanın tüm denetim kaydı zinciri baştan sona doğrulanır.
+    // Biri veritabanında bir satırı değiştirdiyse, sildiyse ya da araya satır eklediyse ilk bozuk kayıt gösterilir.
+    [HttpGet("audit/verify")]
+    public async Task<IActionResult> VerifyAudit(CancellationToken ct)
+    {
+        if (!IsManagerOrAdmin) return Forbidden("Sadece yöneticiler.");
+        var sw = Stopwatch.StartNew();
+        var r = await AuditChain.VerifyAsync(Db, Db.CurrentTenantId ?? Guid.Empty, ct);
+        return Ok(new
+        {
+            ok = r.Ok,
+            message = r.Ok
+                ? $"Denetim kaydı sağlam: {r.Checked} kayıt (#{r.FirstSeq}–#{r.LastSeq}) zincir halinde doğrulandı."
+                : $"Denetim kaydında {r.Problems.Count} sorun bulundu; ilk sorun #{r.Problems[0].Seq}: {r.Problems[0].Detail}.",
+            @checked = r.Checked, firstSeq = r.FirstSeq, lastSeq = r.LastSeq, headHash = r.HeadHash,
+            prunedThrough = r.PrunedThrough,
+            problems = r.Problems.Select(p => new { p.Seq, p.Id, p.At, p.Kind, p.Detail }),
+            ms = sw.ElapsedMilliseconds,
+        });
     }
 
     private static string Csv(string? s) => s is null ? "" : s.Contains(';') || s.Contains('"') ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
