@@ -1,0 +1,6 @@
+{
+  "stryker-config": {
+    "ignore-mutations": ["string"],
+    "thresholds": { "high": 80, "low": 60, "break": 0 }
+  }
+}
