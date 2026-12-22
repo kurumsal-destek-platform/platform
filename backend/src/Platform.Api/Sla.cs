@@ -116,7 +116,7 @@ public static class Sla
     // Listeleme filtresi için özet: "breached" | "at_risk" | "ok" (frontend'deki slaOf ile aynı kural)
     public static string Summary(Ticket t, DateTime now)
     {
-        if (t.Status == TicketStatus.Waiting) return "ok";   // süre duruyor
+        if (t.Status is TicketStatus.Waiting or TicketStatus.PendingApproval) return "ok";   // süre duruyor
         var resolvedAt = t.Status is TicketStatus.Resolved or TicketStatus.Closed ? t.ResolvedAt ?? now : (DateTime?)null;
         var r = State(t.CreatedAt, t.ResponseDueAt, t.FirstResponseAt ?? resolvedAt, now);
         var z = State(t.CreatedAt, t.ResolutionDueAt, resolvedAt, now);
@@ -132,7 +132,7 @@ public static class Sla
             resolutionDueAt = t.ResolutionDueAt,
             firstResponseAt = t.FirstResponseAt,
             response = State(t.CreatedAt, t.ResponseDueAt, t.FirstResponseAt ?? resolvedAt, now),
-            resolution = t.Status == TicketStatus.Waiting ? "paused" : State(t.CreatedAt, t.ResolutionDueAt, resolvedAt, now),
+            resolution = t.Status is TicketStatus.Waiting or TicketStatus.PendingApproval ? "paused" : State(t.CreatedAt, t.ResolutionDueAt, resolvedAt, now),
             waitingSince = t.WaitingSince,
         };
     }

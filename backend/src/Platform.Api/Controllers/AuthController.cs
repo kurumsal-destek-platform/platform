@@ -134,6 +134,7 @@ public partial class AuthController : ApiControllerBase
         user.PasswordHash = _hasher.HashPassword(user, req.Password);
         Db.Tenants.Add(tenant);
         Db.Users.Add(user);
+        Db.RequestTypes.AddRange(RequestTypeDefaults.For(tenant.Id));   // hazır talep türleriyle başlar
         var token = await AuthTokens.IssueAsync(Db, user.Id, TokenPurposes.VerifyEmail, TimeSpan.FromHours(24));
         await Db.SaveChangesAsync();
 

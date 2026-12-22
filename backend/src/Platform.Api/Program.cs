@@ -184,6 +184,7 @@ using (var scope = app.Services.CreateScope())
     Seeder.UpgradeLegacyUsers(db);
     // Seed__Demo=false ise demo şirketleri yüklenmez (gerçek kurulum)
     if (app.Configuration.GetValue("Seed:Demo", true)) Seeder.Seed(db);
+    RequestTypeDefaults.Ensure(db);   // her firmaya hazır talep türleri (yeni kurulumlar ve eskiler)
 }
 
 app.UseForwardedHeaders();

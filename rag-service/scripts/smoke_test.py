@@ -738,6 +738,39 @@ def _():
     return OK, f"HttpOnly çerez · CSRF 403 · anahtar döndü · {len(sessions)} açık oturum · çıkışta anında geçersiz"
 
 
+@check("Talep türü + onay akışı (yönetici → Admin)")
+def _():
+    tok, _ = login("ayse@anka.com")
+    types = c.get(f"{API}/api/request-types", headers=H(tok)).json()
+    lic = next((t for t in types if t["name"] == "Yazılım lisansı"), None)
+    assert lic and lic["needsApproval"], "varsayılan 'Yazılım lisansı' türü yok"
+    bad = c.post(f"{API}/api/tickets", json={"title": "Smoke lisans", "requestTypeId": lic["id"], "fields": {}}, headers=H(tok))
+    assert bad.status_code == 400, f"zorunlu form alanları boşken talep açıldı (HTTP {bad.status_code})"
+    fields = {"yazilim": "Smoke Acrobat", "kullanici_sayisi": "2", "sure": "1 yıl", "gerekce": "Sözleşme imzası"}
+    r = c.post(f"{API}/api/tickets", json={"title": "Smoke: lisans talebi", "requestTypeId": lic["id"], "fields": fields}, headers=H(tok))
+    assert r.status_code == 200, f"talep HTTP {r.status_code}: {r.text[:100]}"
+    t = r.json()
+    assert t["status"] == "pending_approval", f"onay beklemedi: {t['status']}"
+    assert "Kaç kişi kullanacak?: 2" in t["description"], "form özeti açıklamaya eklenmedi"
+    steps = c.get(f"{API}/api/tickets/{t['id']}/approvals", headers=H(tok)).json()
+    assert len(steps) == 2 and steps[0]["status"] == "pending", f"onay adımları hatalı: {steps}"
+    first = steps[0]
+    own = c.post(f"{API}/api/tickets/{t['id']}/approvals/{first['id']}/decide", json={"approve": True}, headers=H(tok))
+    assert own.status_code == 403, "talep sahibi kendi talebini onayladı"
+    mtok, _ = login("yonetici@anka.com")  # Muhasebe'de yönetici yok: firmadaki yöneticiye düşer
+    mine = c.get(f"{API}/api/approvals/mine", headers=H(mtok)).json()
+    assert any(a["ticketId"] == t["id"] for a in mine), "yöneticinin Onaylarım listesinde yok"
+    ok = c.post(f"{API}/api/tickets/{t['id']}/approvals/{first['id']}/decide", json={"approve": True}, headers=H(mtok))
+    assert ok.status_code == 200 and ok.json()["ticketStatus"] == "pending_approval", f"1. adım: {ok.text[:100]}"
+    atok, _ = login("admin@anka.com")
+    second = c.get(f"{API}/api/tickets/{t['id']}/approvals", headers=H(atok)).json()[1]
+    nonote = c.post(f"{API}/api/tickets/{t['id']}/approvals/{second['id']}/decide", json={"approve": False}, headers=H(atok))
+    assert nonote.status_code == 400, "gerekçesiz red kabul edildi"
+    fin = c.post(f"{API}/api/tickets/{t['id']}/approvals/{second['id']}/decide", json={"approve": True}, headers=H(atok))
+    assert fin.status_code == 200 and fin.json()["ticketStatus"] in ("open", "assigned"), f"son onay: {fin.text[:100]}"
+    return OK, f"form doğrulandı · {first['approver']} → Admin onayladı · talep kuyrukta ({fin.json()['ticketStatus']})"
+
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

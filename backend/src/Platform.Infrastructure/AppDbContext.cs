@@ -33,6 +33,8 @@ public class AppDbContext : DbContext
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<AuthToken> AuthTokens => Set<AuthToken>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<RequestType> RequestTypes => Set<RequestType>();
+    public DbSet<TicketApproval> TicketApprovals => Set<TicketApproval>();
     public DbSet<Incident> Incidents => Set<Incident>();
     public DbSet<AssistantQuery> AssistantQueries => Set<AssistantQuery>();
     public DbSet<SlaPolicy> SlaPolicies => Set<SlaPolicy>();
@@ -85,6 +87,11 @@ public class AppDbContext : DbContext
         b.Entity<WorkItemLink>().HasIndex(x => x.TargetId);
         b.Entity<ActivityLog>().HasIndex(x => x.WorkItemId);
         b.Entity<Notification>().HasIndex(x => new { x.UserId, x.IsRead });
+        b.Entity<RequestType>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<TicketApproval>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<TicketApproval>().HasIndex(x => x.TicketId);
+        b.Entity<TicketApproval>().HasIndex(x => new { x.ApproverId, x.Status });
+        b.Entity<TicketApproval>().HasIndex(x => x.TokenHash);
     }
 
     // Yeni kayıtlara TenantId'yi otomatik yazar; geliştirici unutsa bile.

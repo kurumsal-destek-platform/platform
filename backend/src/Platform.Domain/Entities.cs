@@ -40,6 +40,9 @@ public static class TicketStatus
     public const string Assigned = "assigned";
     public const string InProgress = "in_progress";
     public const string Waiting = "waiting";      // çalışandan yanıt bekleniyor: SLA süresi durur
+    // Yönetici onayı bekleniyor (talep türü onay istiyorsa). Destek kuyruğuna onaydan sonra düşer; SLA durur.
+    // Elle bu duruma geçilemez, bu yüzden All listesinde yok.
+    public const string PendingApproval = "pending_approval";
     public const string Resolved = "resolved";
     public const string Closed = "closed";
     public static readonly string[] All = { Open, Assigned, InProgress, Waiting, Resolved, Closed };
@@ -193,6 +196,9 @@ public class Ticket : ITenantEntity
     public Guid? WorkItemId { get; set; }   // göreve çevrildiyse
     public Guid? IncidentId { get; set; }   // büyük bir olaya bağlandıysa
     public Guid? MergedIntoId { get; set; } // başka bir ticket ile birleştirildiyse (bu ticket kapanır)
+    public Guid? RequestTypeId { get; set; } // talep türü (Arıza, Yeni donanım, Yazılım lisansı…)
+    public string? FormData { get; set; }    // türün formundaki cevaplar (JSON: alan anahtarı → değer)
+    public string? ApprovalStatus { get; set; } // null (onay gerekmez) | pending | approved | rejected
     public Guid[] Watchers { get; set; } = Array.Empty<Guid>();  // ek takipçiler: görür ve bildirim alır
     public DateTime? WaitingSince { get; set; }  // "yanıt bekleniyor" durumuna geçiş anı (SLA durur)
 
@@ -207,6 +213,49 @@ public class Ticket : ITenantEntity
     public int? CsatRating { get; set; }            // 1-5
     public string? CsatComment { get; set; }
     public DateTime? CsatAt { get; set; }
+}
+
+// Talep türü: kurumun kendi süreçleri ("Yazılım lisansı" → departman yöneticisi onayı → destek).
+// Form alanları ve onay adımları JSON olarak saklanır; yönetici kod yazmadan yeni tür tanımlar.
+public class RequestType : ITenantEntity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public string Icon { get; set; } = "help";          // arayüzdeki simge adı
+    public string Category { get; set; } = "Diğer";     // açılan talebin kategorisi
+    public string Priority { get; set; } = "Medium";
+    public string FormSchema { get; set; } = "[]";      // [{key,label,type,required,options,help}]
+    public string ApprovalSteps { get; set; } = "[]";   // [{kind: department_manager|user|role, userId?, role?, label?}]
+    public bool Active { get; set; } = true;
+    public int SortOrder { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? UpdatedAt { get; set; }
+}
+
+// Bir talebin onay adımı. Sırayla ilerler: önceki onaylanınca sıradaki "pending" olur.
+public static class ApprovalState
+{
+    public const string Waiting = "waiting", Pending = "pending", Approved = "approved", Rejected = "rejected", Skipped = "skipped";
+}
+
+public class TicketApproval : ITenantEntity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid TicketId { get; set; }
+    public int Step { get; set; }
+    public string Label { get; set; } = "";          // "Departman yöneticisi onayı"
+    public Guid? ApproverId { get; set; }            // belirli kişi
+    public string? ApproverRole { get; set; }        // ya da bu roldeki herhangi biri
+    public string Status { get; set; } = ApprovalState.Waiting;
+    public Guid? DecidedById { get; set; }
+    public string? Note { get; set; }
+    public DateTime? DecidedAt { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string? TokenHash { get; set; }           // e-postadaki tek kullanımlık onay bağlantısı (özeti)
+    public DateTime? TokenExpiresAt { get; set; }
 }
 
 // Ticket yazışması: destek ekibi ↔ çalışan. Internal = ekip içi not (çalışan görmez)
