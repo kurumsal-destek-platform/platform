@@ -885,6 +885,26 @@ def _():
     satir = sum(1 for x in t.splitlines() if x and not x.startswith("#"))
     return OK, f"{satir} ölçüm satırı · dışarıya kapalı"
 
+
+@check("Veritabanı düzeyinde firma ayrımı (RLS)")
+def _():
+    sonuc = {}
+    for email in ("yonetici@anka.com", "yonetici@mavi.com"):
+        tok, _ = login(email)
+        r = c.get(f"{API}/api/security/isolation", headers=H(tok))
+        assert r.status_code == 200, f"{email}: HTTP {r.status_code}"
+        j = r.json()
+        assert j["dbRole"] == "esenn_app", f"oturumlu istek kısıtlı rolle çalışmıyor ({j['dbRole']})"
+        assert j["tickets"]["tenantsVisible"] == 1 and j["usersTenantsVisible"] == 1, f"{email}: ham SQL başka firmayı görüyor"
+        t = j["tickets"]
+        assert t["rawSql"] == t["appFilter"] == t["filterDisabled"], f"{email}: filtresiz sorgu fazla satır döndürdü {t}"
+        assert not j["unprotectedTables"], f"korumasız tablo: {j['unprotectedTables']}"
+        sonuc[email.split("@")[1].split(".")[0]] = (t["rawSql"], j["protectedTables"])
+    assert sonuc["anka"][0] != sonuc["mavi"][0] or sonuc["anka"][0] == 0, "iki firma aynı sayıyı görüyor"
+    emp, _ = login("deniz@mavi.com")
+    assert c.get(f"{API}/api/security/isolation", headers=H(emp)).status_code == 403, "çalışan güvenlik ekranını açabildi"
+    return OK, f"ham SQL: Anka {sonuc['anka'][0]} · Mavi {sonuc['mavi'][0]} talep · {sonuc['anka'][1]} tablo korunuyor"
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

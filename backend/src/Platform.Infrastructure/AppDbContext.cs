@@ -4,7 +4,7 @@ using Platform.Domain;
 
 namespace Platform.Infrastructure;
 
-public class AppDbContext : DbContext
+public partial class AppDbContext : DbContext
 {
     private readonly ITenantProvider _tenant;
 

@@ -47,7 +47,8 @@ public class UsersController : ApiControllerBase
         var role = req.Role ?? Roles.Employee;
         if (role is not (Roles.Employee or Roles.Agent or Roles.Manager or Roles.Admin)) return BadRequest(new { message = "Geçersiz rol." });
         if (role == Roles.Admin && MyRole != Roles.Admin) return Forbidden("Admin rolünü sadece Admin verebilir.");
-        if (await Db.Users.IgnoreQueryFilters().AnyAsync(u => u.Email == email))
+        // E-posta tüm sistemde benzersiz: diğer firmalara bakmak için açık sistem kapsamı (RLS, docs/RLS.md)
+        if (await Db.AsSystemAsync(() => Db.Users.IgnoreQueryFilters().AnyAsync(u => u.Email == email)))
             return Conflict(new { message = "Bu e-posta ile kayıtlı bir kullanıcı var." });
 
         var me = await Db.Users.FirstAsync(u => u.Id == Me);
