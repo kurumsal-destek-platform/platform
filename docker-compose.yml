@@ -75,6 +75,8 @@ services:
       DataProtection__KeysPath: /app/keys
       # Denetim kaydı zincirinin anahtarı (veritabanında tutulmaz). Boşsa JWT_KEY'den türetilir. Değişirse eski kayıtlar doğrulanamaz.
       Audit__ChainKey: ${AUDIT_CHAIN_KEY:-}
+      # /metrics için isteğe bağlı anahtar (boşsa sadece iç ağdan, proxy'siz erişim)
+      Metrics__Token: ${METRICS_TOKEN:-}
       # Çerezli oturum: frontend çereze geçince false yapın (token artık JavaScript'e hiç verilmez)
       Auth__BodyToken: ${AUTH_BODY_TOKEN:-true}
       # HTTPS arkasında Secure çerez (ForwardedHeaders ile otomatik de algılanır)
@@ -170,7 +172,56 @@ services:
     ports:
       - "5173:80"   # uygulama + /api + /mail: takım arkadaşları http://<bu bilgisayarın IP'si>:5173 ile bağlanır
 
+  # ---- İzleme (isteğe bağlı): docker compose --profile izleme up -d
+  # Grafana: http://localhost:3000 (giriş gerekmeden görüntüleme) · Prometheus: http://localhost:9090
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: platform-prometheus
+    profiles: ["izleme"]
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/uyarilar.yml:/etc/prometheus/uyarilar.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.16.0
+    container_name: platform-postgres-exporter
+    profiles: ["izleme"]
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      DATA_SOURCE_NAME: postgresql://platform:${DB_PASSWORD:-platform}@db:5432/platform?sslmode=disable
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: platform-grafana
+    profiles: ["izleme"]
+    restart: unless-stopped
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_USER: esenn
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-izleme-demo}
+      # Sunumda giriş yapmadan izlenebilsin (sadece görüntüleme); kapı yalnızca bu bilgisayara açık
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/esenn.json
+      GF_USERS_DEFAULT_LANGUAGE: tr-TR
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+
 volumes:
   pgdata:
   uploads:
   keys:
+  promdata:
+  grafanadata:

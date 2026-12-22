@@ -55,7 +55,8 @@ AuditChain.Configure(builder.Configuration["Audit:ChainKey"] is { Length: >= 32 
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 // Her HttpClient iç servislere (RAG, Mailpit) giderken kimlik bilgisini otomatik ekler
 builder.Services.AddTransient<InternalAuthHandler>();
-builder.Services.ConfigureHttpClientDefaults(b => b.AddHttpMessageHandler<InternalAuthHandler>());
+builder.Services.AddTransient<OutboundMetricsHandler>();
+builder.Services.ConfigureHttpClientDefaults(b => b.AddHttpMessageHandler<InternalAuthHandler>().AddHttpMessageHandler<OutboundMetricsHandler>());
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<LocalLlm>();
 builder.Services.AddScoped<RagClient>();
@@ -196,6 +197,7 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseForwardedHeaders();
+app.UseRequestMetrics();   // Prometheus: istek sayısı ve süreleri (GET /metrics)
 app.UseSafeErrors();
 app.UseSecurityHeaders();
 // API belgeleri (Swagger) sadece geliştirmede; canlıda saldırgana uç listesi verilmez
@@ -224,6 +226,7 @@ app.Use(async (ctx, next) =>
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<LiveHub>("/hubs/live");
+app.MapMetrics();
 // /health: uygulama ayakta mı (bağımlılık kontrolü yok) · /health/ready: veritabanı dahil hazır mı
 app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });

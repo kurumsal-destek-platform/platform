@@ -870,6 +870,21 @@ def _():
     assert c.get(f"{API}/api/audit/verify", headers=H(emp)).status_code == 403, "çalışan zinciri doğrulayabildi"
     return OK, f"{j['checked']} kayıt doğrulandı (#{j['firstSeq']}–#{j['lastSeq']}) · {j['ms']} ms"
 
+
+@check("İzleme ölçümleri (/metrics)")
+def _():
+    r = c.get(f"{API}/metrics")
+    assert r.status_code == 200, f"/metrics HTTP {r.status_code}"
+    t = r.text
+    for m in ("esenn_http_requests_total", "esenn_http_request_duration_seconds_bucket", "esenn_tickets{", "process_resident_memory_bytes"):
+        assert m in t, f"{m} ölçümü yok"
+    assert "/api/tickets/{id}" in t or "/api/tickets" in t, "uç şablonu etiketi yok"
+    dis = c.get(f"{WEB}/metrics")
+    assert "esenn_" not in dis.text, "ölçümler nginx üzerinden dışarı açık"
+    assert c.get(f"{API}/metrics", headers={"X-Forwarded-For": "1.2.3.4"}).status_code == 404, "proxy'den gelen istek kabul edildi"
+    satir = sum(1 for x in t.splitlines() if x and not x.startswith("#"))
+    return OK, f"{satir} ölçüm satırı · dışarıya kapalı"
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

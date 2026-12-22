@@ -1,0 +1,39 @@
+# Uyarı kuralları: Grafana'daki "Uyarılar" panelinde ve http://localhost:9090/alerts adresinde görünür.
+groups:
+  - name: esenn
+    rules:
+      - alert: APIKapali
+        expr: up{job="esenn-api"} == 0
+        for: 1m
+        labels: { onem: kritik }
+        annotations: { ozet: "API 1 dakikadır yanıt vermiyor" }
+      - alert: SunucuHatalariArtti
+        expr: sum(rate(esenn_http_requests_total{status="5xx"}[5m])) / clamp_min(sum(rate(esenn_http_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels: { onem: kritik }
+        annotations: { ozet: "İsteklerin %5'inden fazlası sunucu hatası (5xx) veriyor" }
+      - alert: YanitSuresiYuksek
+        expr: histogram_quantile(0.95, sum by (le) (rate(esenn_http_request_duration_seconds_bucket{route!~"/hubs.*"}[5m]))) > 1
+        for: 10m
+        labels: { onem: uyari }
+        annotations: { ozet: "İsteklerin %5'i 1 saniyeden uzun sürüyor" }
+      - alert: SLAAsimiVar
+        expr: esenn_tickets_sla_breached_open > 0
+        for: 15m
+        labels: { onem: uyari }
+        annotations: { ozet: "Çözüm süresi aşılmış {{ $value }} açık talep var" }
+      - alert: YapayZekaYavas
+        expr: histogram_quantile(0.95, sum by (le) (rate(esenn_outbound_request_duration_seconds_bucket{target="rag"}[10m]))) > 5
+        for: 10m
+        labels: { onem: uyari }
+        annotations: { ozet: "Yapay zekâ servisi (RAG) yanıtlarının %5'i 5 saniyeden uzun" }
+      - alert: YapayZekaHatalari
+        expr: sum(rate(esenn_outbound_requests_total{target="rag",outcome="hata"}[5m])) > 0.05
+        for: 5m
+        labels: { onem: uyari }
+        annotations: { ozet: "Yapay zekâ servisine (RAG) çağrılar hata veriyor" }
+      - alert: GirisSaldirisiSuphesi
+        expr: sum(rate(esenn_http_requests_total{route="/api/auth/login",status="429"}[5m])) * 60 > 5
+        for: 2m
+        labels: { onem: uyari }
+        annotations: { ozet: "Giriş hız sınırı sık aşılıyor (kaba kuvvet denemesi olabilir)" }
