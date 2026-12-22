@@ -39,6 +39,11 @@ def main(paths: list[str], tum: bool = False) -> None:
     print(
         f"**Mutasyon puanı: %{puan:.1f}** — {toplam_t + toplam_k} yapay hatanın {toplam_t} tanesi testlerce yakalandı.\n"
     )
+    kapsanan = 100 * toplam_t / max(1, toplam_t + toplam_k - toplam_nc)
+    print(
+        f"Testlerin çalıştırdığı kodda: **%{kapsanan:.1f}** ({toplam_nc} mutasyon hiçbir testin çalıştırmadığı kodda; "
+        "çoğu veritabanı gerektiren yollar, bunlar smoke testiyle sınanır).\n"
+    )
     print("| Dosya | Yakalanan | Kaçan | Puan |")
     print("|---|---:|---:|---:|")
     for ad, t, k, s in sorted(satirlar, key=lambda x: -x[3]):

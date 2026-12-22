@@ -227,3 +227,110 @@ public class MutationGuidedTests
     public void Working_hours_boundaries(int utcHour, int minute, bool afterHours) =>
         Assert.Equal(afterHours, SlaRisk.AfterHours(new DateTime(2026, 12, 15, utcHour, minute, 0, DateTimeKind.Utc)));
 }
+
+// Denetim zinciri doğrulayıcısının raporladığı ayrıntılar (mutasyon testinin bulduğu boşluklar)
+public class AuditChainReportTests
+{
+    private static readonly Guid Tenant = Guid.Parse("22222222-3333-4444-5555-666666666666");
+
+    private static List<Platform.Domain.AuditLog> Chain(int n, long start = 0, string? hash = null)
+    {
+        var list = new List<Platform.Domain.AuditLog>();
+        var (seq, h) = (start, hash ?? Platform.Infrastructure.AuditChain.Genesis);
+        for (var i = 0; i < n; i++)
+        {
+            var a = new Platform.Domain.AuditLog { TenantId = Tenant, Action = $"İşlem {i}", Method = "POST", Path = "/api/x", StatusCode = 200,
+                At = new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc).AddSeconds(i) };
+            Platform.Infrastructure.AuditChain.Seal(a, seq, h);
+            (seq, h) = (a.Seq, a.Hash!);
+            list.Add(a);
+        }
+        return list;
+    }
+
+    private static Platform.Infrastructure.AuditChain.Report Verify(IEnumerable<Platform.Domain.AuditLog> rows, long pruned = 0, string? ph = null)
+    {
+        var v = new Platform.Infrastructure.AuditChain.Verifier(pruned, ph);
+        foreach (var a in rows) v.Add(a);
+        return v.Result();
+    }
+
+    [Fact]
+    public void Missing_row_report_names_the_gap()
+    {
+        var rows = Chain(6);
+        rows.RemoveAt(3);
+        var p = Verify(rows).Problems.First(x => x.Kind == "eksik");
+        Assert.Equal(5L, p.Seq);
+        Assert.Equal("#4–#4 arası kayıt silinmiş", p.Detail);
+    }
+
+    [Fact]
+    public void Gap_of_several_rows_is_reported_as_a_range()
+    {
+        var rows = Chain(9);
+        rows.RemoveRange(2, 3);   // #3, #4, #5
+        Assert.Equal("#3–#5 arası kayıt silinmiş", Verify(rows).Problems.First(x => x.Kind == "eksik").Detail);
+    }
+
+    [Fact]
+    public void Out_of_order_row_is_reported()
+    {
+        var rows = Chain(5);
+        rows.Add(rows[1]);   // #2 tekrar, #6 beklenirken
+        var p = Verify(rows).Problems.First(x => x.Kind == "sıra dışı");
+        Assert.Equal(2L, p.Seq);
+        Assert.Equal("#2 beklenmeyen yerde (#6 bekleniyordu)", p.Detail);
+    }
+
+    [Fact]
+    public void Report_is_capped_at_fifty_problems()
+    {
+        var rows = Chain(80);
+        foreach (var a in rows) a.Action = "değişti";
+        var r = Verify(rows);
+        Assert.False(r.Ok);
+        Assert.Equal(50, r.Problems.Count);
+        Assert.Equal(80L, r.Checked);
+    }
+
+    [Fact]
+    public void First_and_last_sequence_follow_the_retention_anchor()
+    {
+        var all = Chain(10);
+        var r = Verify(all.Skip(4), all[3].Seq, all[3].Hash);
+        Assert.True(r.Ok);
+        Assert.Equal(5L, r.FirstSeq);
+        Assert.Equal(10L, r.LastSeq);
+        Assert.Equal(4L, r.PrunedThrough);
+        Assert.Equal(all[^1].Hash, r.HeadHash);
+    }
+
+    [Fact]
+    public void Empty_chain_is_sound_and_reports_anchor()
+    {
+        var r = Verify(Array.Empty<Platform.Domain.AuditLog>());
+        Assert.True(r.Ok);
+        Assert.Equal(0L, r.Checked);
+        Assert.Equal(0L, r.FirstSeq);
+        Assert.Equal(0L, r.LastSeq);
+        Assert.Equal(Platform.Infrastructure.AuditChain.Genesis, r.HeadHash);
+        Assert.Equal("abc", Verify(Array.Empty<Platform.Domain.AuditLog>(), 7, "abc").HeadHash);
+    }
+
+    [Fact]
+    public void Lock_key_is_namespaced_constant_xor_tenant()
+    {
+        Assert.Equal(0x4155_4449_0000_0000L, Platform.Infrastructure.AuditChain.LockKey(Guid.Empty));
+    }
+
+    [Theory]
+    [InlineData(299, "2xx")] [InlineData(300, "3xx")] [InlineData(399, "3xx")] [InlineData(499, "4xx")]
+    public async Task Status_class_boundaries(int status, string cls)
+    {
+        var route = $"/api/sinir-{status}";
+        Platform.Api.Metrics.RecordRequest("GET", route, status, 0.01);
+        var text = await Platform.Api.Metrics.RenderAsync(new ServiceCollection().BuildServiceProvider(), CancellationToken.None);
+        Assert.Contains($"route=\"{route}\",status=\"{cls}\"}} 1", text);
+    }
+}
