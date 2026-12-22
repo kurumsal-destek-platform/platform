@@ -127,6 +127,8 @@ builder.Services.AddSingleton<MfaSecretProtector>();
 builder.Services.AddSingleton<SsoService>();   // Microsoft ile giriş (OpenID Connect)
 
 // Giriş, şifre sıfırlama gibi uçlara IP başına dakikada 10 istek (kaba kuvvet denemelerine karşı)
+// Kullanıcı başına dakikalık genel sınır. Sadece yük testinde (loadtest/) yükseltilir; canlıda 600 kalır.
+var perUserLimit = Math.Max(60, builder.Configuration.GetValue("RateLimit:PerUserPerMinute", 600));
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -141,7 +143,7 @@ builder.Services.AddRateLimiter(o =>
             return RateLimitPartition.GetNoLimiter("free");
         var who = http.User.FindFirst("sub")?.Value ?? "ip:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown");
         return RateLimitPartition.GetFixedWindowLimiter(who,
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = perUserLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
     });
     o.OnRejected = async (ctx, ct) =>
         await ctx.HttpContext.Response.WriteAsJsonAsync(new { message = "Çok fazla istek. Lütfen bir dakika sonra tekrar deneyin." }, ct);

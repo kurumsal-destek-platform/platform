@@ -103,6 +103,7 @@ public class AppDbContext : DbContext
         b.Entity<Ticket>().HasIndex(x => new { x.TenantId, x.Status });
         b.Entity<Ticket>().HasIndex(x => x.AssigneeId);
         b.Entity<Ticket>().HasIndex(x => x.ReporterId);
+        b.Entity<Ticket>().HasIndex(x => x.Watchers).HasMethod("gin");   // "takip ettiklerim" (dizi içerir) sorgusu
         b.Entity<WorkItem>().HasIndex(x => x.ProjectId);
         b.Entity<Comment>().HasIndex(x => x.WorkItemId);
         b.Entity<Attachment>().HasIndex(x => x.TicketId);

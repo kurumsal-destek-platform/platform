@@ -92,13 +92,33 @@ public class TicketsController : ApiControllerBase
     }
 
     // Açtığım veya bana atanan ticketlar
+    // Sayfasız çağrıda en yeni MineLimit talep döner (toplam X-Total-Count başlığında); page verilirse sayfalı cevap:
+    // { items, total, page, pageSize, pages }. Yük testi: 100.000 talepte destek personelinin geçmişi binlerce talep (docs/YUK-TESTI.md)
+    public const int MineLimit = 500;
+
     [HttpGet("mine")]
-    public async Task<IActionResult> Mine()
+    public async Task<IActionResult> Mine([FromQuery] int? page, [FromQuery] int? pageSize)
     {
-        var list = await Db.Tickets.Where(t => t.ReporterId == Me || t.AssigneeId == Me || t.Watchers.Contains(Me))
-            .OrderByDescending(t => t.CreatedAt).ToListAsync();
+        // Takip edilenler GIN indeksiyle ayrı bulunur: "Watchers dizisi içerir" koşulu VEYA'nın içinde indeks kullanamaz
+        var me = Me;
+        var watched = await Db.Database.SqlQueryRaw<Guid>(
+            "SELECT \"Id\" AS \"Value\" FROM \"Tickets\" WHERE \"TenantId\" = {0} AND \"Watchers\" @> ARRAY[{1}]::uuid[]",
+            Db.CurrentTenantId ?? Guid.Empty, me).ToListAsync();
+        var q = Db.Tickets.Where(t => t.ReporterId == me || t.AssigneeId == me || watched.Contains(t.Id)).OrderByDescending(t => t.CreatedAt);
+        var total = await q.CountAsync();
         var names = await UserNamesAsync();
+        if (page is int p)
+        {
+            var size = Math.Clamp(pageSize ?? 25, 1, 100);
+            p = Math.Max(1, p);
+            var items = await q.Skip((p - 1) * size).Take(size).ToListAsync();
+            var k = await ItemKeysAsync(items);
+            return Ok(new { items = items.Select(t => ToDto(t, names, k)), total, page = p, pageSize = size,
+                            pages = Math.Max(1, (int)Math.Ceiling(total / (double)size)) });
+        }
+        var list = await q.Take(MineLimit).ToListAsync();
         var keys = await ItemKeysAsync(list);
+        Response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return Ok(list.Select(t => ToDto(t, names, keys)));
     }
 
