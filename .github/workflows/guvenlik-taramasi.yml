@@ -1,0 +1,32 @@
+# OWASP ZAP: arayüze pasif, API'nin tüm uçlarına oturum açmış aktif güvenlik taraması.
+# main'e her birleştirmede, haftada bir ve elle çalışır. Yüksek riskli bulgu işi kırmızı yapar.
+# Rapor: işin özet sayfasında ve "guvenlik-taramasi" çıktısında (HTML raporlar).
+name: güvenlik taraması
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "41 2 * * 1"
+
+jobs:
+  zap:
+    name: OWASP ZAP
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tarama
+        run: bash security/zap/calistir.sh
+      - name: Özet
+        if: always()
+        run: '[ -f security/zap/sonuc/OZET.md ] && cat security/zap/sonuc/OZET.md >> "$GITHUB_STEP_SUMMARY" || true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guvenlik-taramasi
+          path: security/zap/sonuc/
+      - name: Kapat
+        if: always()
+        run: docker compose down -v
