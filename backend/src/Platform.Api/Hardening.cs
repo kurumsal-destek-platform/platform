@@ -71,6 +71,15 @@ public static class SecurityHeaders
         h["X-Frame-Options"] = "DENY";
         h["Referrer-Policy"] = "strict-origin-when-cross-origin";
         h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+        h["Cross-Origin-Resource-Policy"] = "same-origin";
+        h["Cross-Origin-Opener-Policy"] = "same-origin";
+        // Adres ya da sorguda NUL karakteri: PostgreSQL metinde kabul etmez (500 yerine anlaşılır 400)
+        if (ctx.Request.QueryString.Value?.Contains("%00", StringComparison.Ordinal) == true || (ctx.Request.Path.Value?.Contains('\0') ?? false))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await ctx.Response.WriteAsJsonAsync(new { message = "İstekte geçersiz karakter var." });
+            return;
+        }
         if (!ctx.Request.Path.StartsWithSegments("/swagger"))
             h["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
         if (ctx.Request.IsHttps) h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
@@ -90,13 +99,48 @@ public class InputLimitsFilter : Microsoft.AspNetCore.Mvc.Filters.IActionFilter
         ["ResolutionNote"] = (5000, "Çözüm notu"), ["Comment"] = (2000, "Yorum"),
     };
 
-    public static string? Check(object? arg)
+    public const string BadChar = "Metinde geçersiz karakter (NUL) var.";
+
+    // PostgreSQL metin alanlarında NUL (\0) karakterini reddeder; yakalanmazsa 500 olur
+    private static bool HasNul(string? s) => s is not null && s.Contains('\0');
+
+    public static string? Check(object? arg) => Check(arg, 0);
+
+    // İç içe nesneler de denetlenir (ör. içe aktarmada Sections[].Body); derinlik sınırlı
+    private static string? Check(object? arg, int depth)
     {
-        if (arg is null || arg is string || arg.GetType().IsPrimitive) return null;
-        foreach (var p in arg.GetType().GetProperties())
+        if (arg is null || depth > 3) return null;
+        var type = arg.GetType();
+        if (type.IsPrimitive || type.IsEnum || arg is decimal or DateTime or DateTimeOffset or Guid or TimeSpan) return null;
+        if (arg is string str) return HasNul(str) ? BadChar : null;
+        if (type.Namespace?.StartsWith("Platform.", StringComparison.Ordinal) != true) return null;   // sadece kendi istek modellerimiz
+        foreach (var p in type.GetProperties())
         {
-            if (p.PropertyType != typeof(string) || !Limits.TryGetValue(p.Name, out var lim)) continue;
-            if (p.GetValue(arg) is string s && s.Length > lim.Max) return $"{lim.Label} en fazla {lim.Max} karakter olabilir.";
+            if (p.GetIndexParameters().Length > 0) continue;
+            if (p.PropertyType == typeof(string))
+            {
+                var s = p.GetValue(arg) as string;
+                if (HasNul(s)) return BadChar;
+                // Uzunluk sınırı üst düzey alanlara uygulanır (iç içe içe aktarma bölümleri uzun olabilir); NUL her yerde reddedilir
+                if (depth == 0 && Limits.TryGetValue(p.Name, out var lim) && s is not null && s.Length > lim.Max) return $"{lim.Label} en fazla {lim.Max} karakter olabilir.";
+            }
+            else if (typeof(IDictionary<string, string?>).IsAssignableFrom(p.PropertyType))
+            {
+                if (p.GetValue(arg) is IDictionary<string, string?> d && d.Any(kv => HasNul(kv.Key) || HasNul(kv.Value))) return BadChar;
+            }
+            else if (typeof(IEnumerable<string>).IsAssignableFrom(p.PropertyType))
+            {
+                if (p.GetValue(arg) is IEnumerable<string> list && list.Any(HasNul)) return BadChar;
+            }
+            else if (p.PropertyType.IsArray && p.PropertyType.GetElementType() is { IsClass: true } el && el.Namespace?.StartsWith("Platform.", StringComparison.Ordinal) == true)
+            {
+                if (p.GetValue(arg) is Array arr)
+                    foreach (var item in arr) if (Check(item, depth + 1) is string e) return e;
+            }
+            else if (p.PropertyType.IsClass && p.PropertyType.Namespace?.StartsWith("Platform.", StringComparison.Ordinal) == true)
+            {
+                if (Check(p.GetValue(arg), depth + 1) is string e) return e;
+            }
         }
         return null;
     }

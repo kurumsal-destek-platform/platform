@@ -1,0 +1,4 @@
+# ZAP kural ayarları: <kural no>	<IGNORE|WARN|FAIL>	(gerekçe)
+# Varsayılan: tüm uyarılar WARN. Aşağıdakiler incelendi; gerekçeleri docs/GUVENLIK-TARAMASI.md'de.
+10049	IGNORE	(Önbelleğe alınamayan içerik: API yanıtları bilerek önbelleğe alınmaz; bilgi amaçlı)
+10104	IGNORE	(Kullanıcı aracısı farklılığı: bilgi amaçlı)
