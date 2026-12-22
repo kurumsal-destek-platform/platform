@@ -110,6 +110,8 @@ public partial class AuthController : ApiControllerBase
         user.FailedLoginCount = 0;
         user.LockoutEnd = null;
         user.LastLoginAt = DateTime.UtcNow;
+        if (await PasswordLoginBlockedAsync(user))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Şirketiniz Microsoft ile girişi zorunlu tutuyor. \"Microsoft ile giriş yap\" düğmesini kullanın.", code = "sso_required" });
         await Db.SaveChangesAsync();
         return Ok(await CompleteLoginAsync(user, req.RememberMe));
     }
