@@ -181,6 +181,7 @@ builder.Services.AddSwaggerGen(c =>
 });
 builder.Services.AddHealthChecks().AddCheck<DatabaseReadyCheck>("database", tags: new[] { "ready" });
 builder.Services.AddHostedService<RetentionService>();   // saklama politikası (denetim kaydı, eski talep içerikleri)
+builder.Services.AddHostedService<SlaModelTrainer>();    // SLA tahmin modeli: her gece
 
 var app = builder.Build();
 

@@ -905,6 +905,23 @@ def _():
     assert c.get(f"{API}/api/security/isolation", headers=H(emp)).status_code == 403, "çalışan güvenlik ekranını açabildi"
     return OK, f"ham SQL: Anka {sonuc['anka'][0]} · Mavi {sonuc['mavi'][0]} talep · {sonuc['anka'][1]} tablo korunuyor"
 
+
+@check("SLA ihlali tahmini (model + risk puanı)")
+def _():
+    mtok, _ = login("yonetici@anka.com")
+    r = c.post(f"{API}/api/sla-risk/train?kaynak=simulasyon", headers=H(mtok), timeout=120)
+    assert r.status_code == 200, f"eğitim HTTP {r.status_code}: {r.text[:200]}"
+    ev = r.json()["evaluation"]["Metrics"]
+    assert ev["Auc"] > 0.65, f"AUC düşük: {ev['Auc']}"
+    etok, _ = login("ayse@anka.com")
+    t = c.post(f"{API}/api/tickets", json={"title": "Smoke: ERP fatura ekranı açılmıyor", "description": "Ay sonu kapanışı, acil.",
+                                            "category": "ERP", "priority": "Critical"}, headers=H(etok)).json()
+    assert t.get("slaRisk") is not None, "yeni talebe risk puanı verilmedi"
+    lst = c.get(f"{API}/api/sla-risk/open", headers=H(mtok)).json()
+    assert any(x["id"] == t["id"] for x in lst), "riskli talepler listesinde yok"
+    assert c.get(f"{API}/api/sla-risk/model", headers=H(etok)).status_code == 403, "çalışan modeli görebildi"
+    return OK, f"AUC {ev['Auc']} · duyarlılık {ev['Recall']} · yeni talep riski %{round(t['slaRisk'] * 100)}"
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

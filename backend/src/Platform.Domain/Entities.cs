@@ -233,6 +233,21 @@ public class Ticket : ITenantEntity
     public int? CsatRating { get; set; }            // 1-5
     public string? CsatComment { get; set; }
     public DateTime? CsatAt { get; set; }
+
+    // ---- SLA ihlali tahmini (SlaRisk): açılışta hesaplanan 0–1 olasılık; model yoksa boş
+    public double? SlaRisk { get; set; }
+}
+
+// SLA tahmin modeli (firma başına; en yeni geçerli). Ağırlıklar ve test ölçümleri JSON.
+public class SlaModel : ITenantEntity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public DateTime TrainedAt { get; set; } = DateTime.UtcNow;
+    public string Source { get; set; } = "gece";   // gece | elle | simulasyon
+    public int SampleCount { get; set; }
+    public string ModelJson { get; set; } = "{}";
+    public string MetricsJson { get; set; } = "{}";
 }
 
 // Problem kaydı (ITIL): aynı sorun tekrar tekrar geliyorsa her talebi ayrı çözmek yerine kök neden aranır.

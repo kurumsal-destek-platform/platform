@@ -469,6 +469,40 @@ namespace Platform.Infrastructure.Migrations
                     b.ToTable("TicketApprovals");
                 });
 
+            modelBuilder.Entity("Platform.Domain.SlaModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MetricsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ModelJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("SampleCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("TrainedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "TrainedAt");
+
+                    b.ToTable("SlaModels");
+                });
+
             modelBuilder.Entity("Platform.Domain.SsoConfig", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1159,6 +1193,9 @@ namespace Platform.Infrastructure.Migrations
 
                     b.Property<bool>("SlaBreachNotified")
                         .HasColumnType("boolean");
+
+                    b.Property<double?>("SlaRisk")
+                        .HasColumnType("double precision");
 
                     b.Property<bool>("SlaWarned")
                         .HasColumnType("boolean");
