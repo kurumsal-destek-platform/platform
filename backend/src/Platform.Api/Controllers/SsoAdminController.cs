@@ -52,7 +52,8 @@ public class SsoAdminController : ApiControllerBase
                 return BadRequest(new { message = "İstemci gizli anahtarı (client secret) gerekli." });
         }
         // Aynı alan adı iki firmada olamaz: giriş ekranı e-postadan firmayı bulur
-        var others = await Db.SsoConfigs.IgnoreQueryFilters().Where(x => x.TenantId != s.TenantId && x.Enabled).Select(x => x.AllowedDomains).ToListAsync();
+        // Diğer firmalara bakmak için açık sistem kapsamı (RLS, docs/RLS.md); dışarıya sadece çakışan alan adı döner
+        var others = await Db.AsSystemAsync(() => Db.SsoConfigs.IgnoreQueryFilters().Where(x => x.TenantId != s.TenantId && x.Enabled).Select(x => x.AllowedDomains).ToListAsync());
         var taken = others.SelectMany(SsoService.Domains).Intersect(domains).FirstOrDefault();
         if (taken is not null) return Conflict(new { message = $"{taken} alan adı başka bir firmada kayıtlı." });
         // Not: zorunlu modda Admin'ler şifreyle girebilir (sağlayıcı çökerse firma kilitlenmesin)

@@ -48,7 +48,8 @@ builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 5 * 1024 * 1
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ITenantProvider, HttpTenantProvider>();
 builder.Services.AddDbContext<AppDbContext>(o =>
-    o.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+    o.UseNpgsql(builder.Configuration.GetConnectionString("Default"))
+     .AddInterceptors(new TenantRlsInterceptor()));   // veritabanı düzeyinde firma ayrımı (docs/RLS.md)
 builder.Services.AddSingleton(new JwtSettings(jwtKey));
 // Denetim zinciri anahtarı veritabanında değil, burada: ayrı anahtar verilmezse JWT anahtarından türetilir
 AuditChain.Configure(builder.Configuration["Audit:ChainKey"] is { Length: >= 32 } ck ? ck : jwtKey);
@@ -180,6 +181,7 @@ builder.Services.AddSwaggerGen(c =>
 });
 builder.Services.AddHealthChecks().AddCheck<DatabaseReadyCheck>("database", tags: new[] { "ready" });
 builder.Services.AddHostedService<RetentionService>();   // saklama politikası (denetim kaydı, eski talep içerikleri)
+builder.Services.AddHostedService<SlaModelTrainer>();    // SLA tahmin modeli: her gece
 
 var app = builder.Build();
 
@@ -194,6 +196,7 @@ using (var scope = app.Services.CreateScope())
     if (app.Configuration.GetValue("Seed:Demo", true)) Seeder.Seed(db);
     RequestTypeDefaults.Ensure(db);   // her firmaya hazır talep türleri (yeni kurulumlar ve eskiler)
     AuditChain.BackfillAsync(db).GetAwaiter().GetResult();   // zincirden önceki denetim kayıtları zincire bağlanır (bir kez)
+    db.Database.ExecuteSqlRaw(TenantRlsInterceptor.PolicySql);  // RLS politikaları: sonradan eklenen tablolar da korunur
 }
 
 app.UseForwardedHeaders();

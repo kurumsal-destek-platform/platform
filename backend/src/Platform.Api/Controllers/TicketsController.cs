@@ -30,6 +30,7 @@ public class TicketsController : ApiControllerBase
         watchers = t.Watchers.Select(w => new { id = w, name = names.GetValueOrDefault(w) }),
         workItemKey = t.WorkItemId is Guid wid && itemKeys is not null ? itemKeys.GetValueOrDefault(wid) : null,
         sla = Sla.Dto(t, DateTime.UtcNow),
+        slaRisk = t.SlaRisk,   // SLA'yı aşma olasılığı (0–1), model yoksa null
         csat = t.CsatRating is int r ? new { rating = r, comment = t.CsatComment, at = t.CsatAt } : null,
     };
 
@@ -81,6 +82,7 @@ public class TicketsController : ApiControllerBase
         // Otomasyon kuralları, SLA hedefleri, bildirimler ve olası büyük olay uyarısı (e-postayla gelenlerle ortak)
         var myEmail = await Db.Users.Where(u => u.Id == Me).Select(u => u.Email).FirstOrDefaultAsync();
         await TicketIntake.CreateAsync(Db, t, Me, myEmail, awaitingApproval: steps.Count > 0 && t.IncidentId is null);
+        await SlaRisk.ScoreAsync(Db, t);   // SLA ihlali olasılığı (model varsa)
         var approvalMails = steps.Count > 0 && t.IncidentId is null
             ? await Approvals.StartAsync(Db, _cfg, t, type!, steps, formSummary)
             : new List<Approvals.Mail>();

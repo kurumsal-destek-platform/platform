@@ -1,0 +1,47 @@
+# Mutasyon testi (Stryker.NET): kritik koda bilerek küçük hatalar sokar (> yerine >=, && yerine ||, koşulu tersine
+# çevirme…) ve birim testlerinin her birini yakalayıp yakalamadığını ölçer. Kod kapsamından daha güçlü bir ölçüttür:
+# bir satırın test sırasında çalışması yetmez, yanlış çalıştığında bir testin kırılması gerekir.
+# Metin sabiti mutasyonları (hata mesajının kelimeleri) hariç: testler davranışı sınar, mesajın yazımını değil.
+# Uzun sürdüğü için elle ve ayda bir çalışır. Rapor: işin özet sayfası + "mutasyon-raporu" çıktısı (HTML).
+name: mutasyon testi
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 15 * *"
+
+jobs:
+  stryker:
+    name: Stryker.NET
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults: { run: { working-directory: backend/tests/Platform.UnitTests } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: dotnet tool install -g dotnet-stryker --version 4.4.1
+      # Güvenlik ve iş kuralı açısından kritik, saf (veritabanı gerektirmeyen) kod
+      - name: API katmanı
+        run: >
+          dotnet stryker --project Platform.Api.csproj --concurrency 4 --reporter json --reporter html --reporter progress
+          --output ../../../mutasyon-sonuc/api
+          -m "**/Hardening.cs" -m "**/RequestForms.cs" -m "**/NlQuery.cs" -m "**/SlaRisk.cs" -m "**/ShortCache.cs"
+          -m "**/Metrics.cs" -m "**/Sso.cs" -m "**/Mfa.cs" -m "**/PiiShield.cs"
+      - name: Altyapı katmanı (denetim zinciri)
+        run: >
+          dotnet stryker --project Platform.Infrastructure.csproj --concurrency 4 --reporter json --reporter html --reporter progress
+          --output ../../../mutasyon-sonuc/altyapi -m "**/AuditChain.cs"
+      - name: Özet
+        if: always()
+        working-directory: .
+        run: |
+          mkdir -p mutasyon-sonuc
+          python3 backend/tests/mutasyon/ozet.py $(find mutasyon-sonuc -name mutation-report.json) | tee mutasyon-sonuc/OZET.md
+          python3 backend/tests/mutasyon/ozet.py --tum $(find mutasyon-sonuc -name mutation-report.json) | sed -n '/Kaçan/,$p'
+          cat mutasyon-sonuc/OZET.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutasyon-raporu
+          path: mutasyon-sonuc/

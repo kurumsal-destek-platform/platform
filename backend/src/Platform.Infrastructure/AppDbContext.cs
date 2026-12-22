@@ -4,7 +4,7 @@ using Platform.Domain;
 
 namespace Platform.Infrastructure;
 
-public class AppDbContext : DbContext
+public partial class AppDbContext : DbContext
 {
     private readonly ITenantProvider _tenant;
 
@@ -43,6 +43,7 @@ public class AppDbContext : DbContext
     public DbSet<TicketMessage> TicketMessages => Set<TicketMessage>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<TenantSettings> TenantSettings => Set<TenantSettings>();
+    public DbSet<SlaModel> SlaModels => Set<SlaModel>();
     public DbSet<AutomationRule> AutomationRules => Set<AutomationRule>();
     public DbSet<CannedResponse> CannedResponses => Set<CannedResponse>();
     public DbSet<ArticleRevision> ArticleRevisions => Set<ArticleRevision>();
@@ -61,6 +62,8 @@ public class AppDbContext : DbContext
         b.Entity<WorkItem>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<Comment>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<Ticket>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<SlaModel>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<SlaModel>().HasIndex(x => new { x.TenantId, x.TrainedAt });
         b.Entity<Article>().HasQueryFilter(e => e.TenantId == CurrentTenantId && !e.Archived);   // arşivdekiler sadece arşiv ekranında (IgnoreQueryFilters)
         b.Entity<KbFeedback>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<Sprint>().HasQueryFilter(e => e.TenantId == CurrentTenantId);

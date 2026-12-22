@@ -13,28 +13,30 @@ public class MetricsTests
     [Fact]
     public async Task Requests_are_counted_by_route_method_and_status_class()
     {
-        Metrics.RecordRequest("GET", "/api/test-sayac", 200, 0.02);
-        Metrics.RecordRequest("GET", "/api/test-sayac", 204, 0.03);
-        Metrics.RecordRequest("POST", "/api/test-sayac", 503, 1.2);
-        Metrics.RecordRequest("GET", "/api/test-sayac", 404, 0.001);
+        var sayac = $"/api/test-sayac-{Guid.NewGuid():N}";
+        Metrics.RecordRequest("GET", sayac, 200, 0.02);
+        Metrics.RecordRequest("GET", sayac, 204, 0.03);
+        Metrics.RecordRequest("POST", sayac, 503, 1.2);
+        Metrics.RecordRequest("GET", sayac, 404, 0.001);
         var text = await Render();
-        Assert.Contains("esenn_http_requests_total{method=\"GET\",route=\"/api/test-sayac\",status=\"2xx\"} 2", text);
-        Assert.Contains("esenn_http_requests_total{method=\"POST\",route=\"/api/test-sayac\",status=\"5xx\"} 1", text);
-        Assert.Contains("esenn_http_requests_total{method=\"GET\",route=\"/api/test-sayac\",status=\"404\"} 1", text);
+        Assert.Contains($"esenn_http_requests_total{{method=\"GET\",route=\"{sayac}\",status=\"2xx\"}} 2", text);
+        Assert.Contains($"esenn_http_requests_total{{method=\"POST\",route=\"{sayac}\",status=\"5xx\"}} 1", text);
+        Assert.Contains($"esenn_http_requests_total{{method=\"GET\",route=\"{sayac}\",status=\"404\"}} 1", text);
     }
 
     [Fact]
     public async Task Histogram_buckets_are_cumulative_and_end_with_count()
     {
-        foreach (var s in new[] { 0.004, 0.02, 0.3, 7.0, 30.0 }) Metrics.RecordRequest("GET", "/api/test-kova", 200, s);
+        var kova = $"/api/test-kova-{Guid.NewGuid():N}";
+        foreach (var s in new[] { 0.004, 0.02, 0.3, 7.0, 30.0 }) Metrics.RecordRequest("GET", kova, 200, s);
         var text = await Render();
-        string B(string le) => Regex.Match(text, $"esenn_http_request_duration_seconds_bucket\\{{route=\"/api/test-kova\",le=\"{Regex.Escape(le)}\"\\}} (\\d+)").Groups[1].Value;
+        string B(string le) => Regex.Match(text, $"esenn_http_request_duration_seconds_bucket\\{{route=\"{Regex.Escape(kova)}\",le=\"{Regex.Escape(le)}\"\\}} (\\d+)").Groups[1].Value;
         Assert.Equal("1", B("0.005"));
         Assert.Equal("2", B("0.025"));
         Assert.Equal("3", B("0.5"));
         Assert.Equal("4", B("10"));
         Assert.Equal("5", B("+Inf"));
-        Assert.Contains("esenn_http_request_duration_seconds_count{route=\"/api/test-kova\"} 5", text);
+        Assert.Contains($"esenn_http_request_duration_seconds_count{{route=\"{kova}\"}} 5", text);
     }
 
     [Fact]
