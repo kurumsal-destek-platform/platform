@@ -1,0 +1,6 @@
+# Güvenlik taraması için ek ayar: tarayıcı saniyede onlarca istek gönderir; kullanıcı başı dakikalık sınır
+# taramada kaldırılmazsa uçların çoğu 429 döner ve gerçekten test edilmez. Canlı kurulumda bu dosya yoktur.
+services:
+  api:
+    environment:
+      RateLimit__PerUserPerMinute: "1000000"
