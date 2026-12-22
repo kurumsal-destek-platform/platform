@@ -39,6 +39,7 @@ public class AuditFilter : IAsyncActionFilter
         (new(@"^POST /api/request-types$"), "Yeni talep türü tanımladı"),
         (new(@"^PUT /api/admin/sso$"), "Kurumsal giriş (Microsoft) ayarlarını değiştirdi"),
         (new(@"^GET /api/reports/[^/]+$"), "Rapor görüntüledi / indirdi"),
+        (new(@"^PUT /api/privacy/retention$"), "KVKK: Saklama politikasını değiştirdi"),
         (new(@"^POST /api/problems$"), "Problem kaydı açtı"),
         (new(@"^PUT /api/problems/[^/]+$"), "Problem kaydını güncelledi"),
         (new(@"^POST /api/problems/[^/]+/resolve$"), "Problemi çözdü"),
