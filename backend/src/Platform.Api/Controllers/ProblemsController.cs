@@ -46,7 +46,8 @@ public class ProblemsController : ApiControllerBase
         if (!IsSupport) return Forbidden("Bu ekran destek ekibi içindir.");
         days = Math.Clamp(days, 7, 180);
         var list = await Recurring.FindAsync(Db, _http, _cfg, Db.CurrentTenantId!.Value, days, HttpContext.RequestAborted);
-        var titles = await Db.Tickets.Where(t => list.SelectMany(c => c.TicketIds).Contains(t.Id)).Select(t => new { t.Id, t.Title, t.Status }).ToDictionaryAsync(t => t.Id);
+        var allIds = list.SelectMany(c => c.TicketIds.Take(5)).ToList();   // sorguya düz liste olarak girsin
+        var titles = await Db.Tickets.Where(t => allIds.Contains(t.Id)).Select(t => new { t.Id, t.Title, t.Status }).ToDictionaryAsync(t => t.Id);
         return Ok(list.Select(c => new
         {
             c.Title, c.Category, count = c.TicketIds.Count, c.People, c.Departments, c.First, c.Last, c.ThisWeek, c.LastWeek,
