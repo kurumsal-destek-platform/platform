@@ -15,19 +15,26 @@ def oku(yol: str) -> list[dict]:
         return []
     with open(yol, encoding="utf-8") as f:
         d = json.load(f)
-    out = []
+    # Aynı bulgu birden çok "site" altında (127.0.0.1 ve 127.0.0.1:5173) tekrar gelebilir: ada ve kurala göre birleştir
+    out: dict[tuple, dict] = {}
     for site in d.get("site", []):
         for a in site.get("alerts", []):
-            out.append(
+            ad = a.get("alert") or a.get("name")
+            k = (ad, a.get("pluginid"))
+            b = out.setdefault(
+                k,
                 {
-                    "ad": a.get("alert") or a.get("name"),
+                    "ad": ad,
                     "risk": str(a.get("riskcode", "0")),
-                    "sayi": int(a.get("count") or len(a.get("instances", []))),
+                    "sayi": 0,
                     "kural": a.get("pluginid"),
                     "ornek": (a.get("instances") or [{}])[0].get("uri", ""),
-                }
+                },
             )
-    return out
+            b["sayi"] = max(
+                b["sayi"], int(a.get("count") or len(a.get("instances", [])))
+            )
+    return list(out.values())
 
 
 def main(klasor: str) -> int:
