@@ -38,6 +38,12 @@ public class AuditFilter : IAsyncActionFilter
         (new(@"^POST /api/auth/logout$"), "Çıkış yaptı"),
         (new(@"^POST /api/request-types$"), "Yeni talep türü tanımladı"),
         (new(@"^PUT /api/admin/sso$"), "Kurumsal giriş (Microsoft) ayarlarını değiştirdi"),
+        (new(@"^GET /api/reports/[^/]+$"), "Rapor görüntüledi / indirdi"),
+        (new(@"^POST /api/problems$"), "Problem kaydı açtı"),
+        (new(@"^PUT /api/problems/[^/]+$"), "Problem kaydını güncelledi"),
+        (new(@"^POST /api/problems/[^/]+/resolve$"), "Problemi çözdü"),
+        (new(@"^POST /api/problems/[^/]+/work-item$"), "Problemden görev açtı"),
+        (new(@"^POST /api/problems/[^/]+/publish-workaround$"), "Geçici çözümü bilgi bankasına yayınladı"),
         (new(@"^POST /api/admin/sso/test$"), "Kurumsal giriş bağlantısını test etti"),
         (new(@"^PUT /api/request-types/"), "Talep türünü düzenledi"),
         (new(@"^DELETE /api/request-types/"), "Talep türünü kapattı"),
@@ -89,7 +95,7 @@ public class AuditFilter : IAsyncActionFilter
         var http = ctx.HttpContext;
         var method = http.Request.Method;
         var path = http.Request.Path.Value ?? "";
-        if ((HttpMethods.IsGet(method) && !path.StartsWith("/api/privacy/")) || Skip.IsMatch(path)) return;   // veri dışa aktarma (GET) da kayda girer
+        if ((HttpMethods.IsGet(method) && !path.StartsWith("/api/privacy/") && !path.StartsWith("/api/reports/")) || Skip.IsMatch(path)) return;   // veri dışa aktarma ve raporlar (GET) da kayda girer
         try
         {
             var code = done.Exception is not null ? 500 : done.Result is IStatusCodeActionResult { StatusCode: int c } ? c : 200;

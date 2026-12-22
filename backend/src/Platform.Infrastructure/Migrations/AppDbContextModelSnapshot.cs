@@ -500,6 +500,80 @@ namespace Platform.Infrastructure.Migrations
                     b.ToTable("SsoConfigs");
                 });
 
+            modelBuilder.Entity("Platform.Domain.Problem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ArticleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Resolution")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RootCause")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("WorkItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Workaround")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("Problems");
+                });
+
             modelBuilder.Entity("Platform.Domain.AutomationRule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1076,6 +1150,9 @@ namespace Platform.Infrastructure.Migrations
                     b.Property<string>("FormData")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("ProblemId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("RequestTypeId")
                         .HasColumnType("uuid");
 
@@ -1087,6 +1164,8 @@ namespace Platform.Infrastructure.Migrations
                         .HasColumnType("uuid[]");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProblemId");
 
                     b.ToTable("Tickets");
                 });
