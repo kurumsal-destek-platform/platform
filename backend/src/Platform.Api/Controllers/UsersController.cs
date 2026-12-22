@@ -30,7 +30,8 @@ public class UsersController : ApiControllerBase
         return Ok(list.Select(u => new
         {
             u.Id, u.FullName, u.Email, u.Role, u.Department, u.Expertise, u.IsActive, u.LastLoginAt, u.CreatedAt,
-            invited = u.PasswordHash == "",
+            invited = u.PasswordHash == "" && u.SsoSubject == null,   // Microsoft ile giren hesapta şifre olmaz ama davetli değildir
+            sso = u.SsoSubject != null,
             u.MfaEnabled,
             locked = u.LockoutEnd > DateTime.UtcNow,
         }));

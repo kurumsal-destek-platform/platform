@@ -771,6 +771,33 @@ def _():
     return OK, f"form doğrulandı · {first['approver']} → Admin onayladı · talep kuyrukta ({fin.json()['ticketStatus']})"
 
 
+@check("Microsoft ile giriş: ayarlar ve güvenlik kuralları")
+def _():
+    def limited_get(url: str, **kw) -> httpx.Response:  # giriş uçlarının hız sınırına takılırsa bekle
+        r = httpx.get(url, timeout=15, **kw)
+        if r.status_code == 429:
+            time.sleep(61)
+            r = httpx.get(url, timeout=15, **kw)
+        return r
+
+    d = limited_get(f"{API}/api/auth/sso/discover", params={"email": "biri@kurulmamis-firma.com"}).json()
+    assert d["sso"] is False, "kurulmamış alan adı kurumsal giriş gösterdi"
+    atok, _ = login("admin@anka.com")
+    g = c.get(f"{API}/api/admin/sso", headers=H(atok))
+    assert g.status_code == 200 and g.json()["redirectUri"].endswith("/api/auth/sso/callback"), f"ayar okuma HTTP {g.status_code}"
+    common = {"enabled": True, "provider": "entra", "authority": "https://login.microsoftonline.com/common/v2.0",
+              "clientId": "x", "clientSecret": "y", "allowedDomains": "anka.com"}
+    bad = c.put(f"{API}/api/admin/sso", json=common, headers=H(atok))
+    assert bad.status_code == 400, "çok kiracılı (common) adres kabul edildi: her Microsoft hesabı girebilirdi"
+    emp = c.get(f"{API}/api/admin/sso", headers=H(S["tok"]))
+    assert emp.status_code == 403, f"yönetici (Admin değil) ayarları gördü (HTTP {emp.status_code})"
+    start = limited_get(f"{API}/api/auth/sso/start", params={"email": "x@kurulmamis-firma.com"}, follow_redirects=False)
+    assert start.status_code == 302 and "sso_error=not_configured" in start.headers.get("location", ""), "kurulmamış firmada yönlendirme hatalı"
+    cb = limited_get(f"{API}/api/auth/sso/callback", params={"code": "sahte", "state": "sahte"}, follow_redirects=False)
+    assert cb.status_code == 302 and "sso_error=state" in cb.headers.get("location", ""), "durum çerezi olmadan dönüş kabul edildi"
+    return OK, "keşif · Admin ayarı · common adres reddi · durum çerezsiz dönüş reddi (gerçek giriş için Entra kaydı gerekir)"
+
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

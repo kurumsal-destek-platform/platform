@@ -121,6 +121,7 @@ builder.Services.AddDataProtection()
     .SetApplicationName("ESENN")
     .PersistKeysToFileSystem(new DirectoryInfo(builder.Configuration["DataProtection:KeysPath"] ?? Path.Combine(AppContext.BaseDirectory, "keys")));
 builder.Services.AddSingleton<MfaSecretProtector>();
+builder.Services.AddSingleton<SsoService>();   // Microsoft ile giriş (OpenID Connect)
 
 // Giriş, şifre sıfırlama gibi uçlara IP başına dakikada 10 istek (kaba kuvvet denemelerine karşı)
 builder.Services.AddRateLimiter(o =>
