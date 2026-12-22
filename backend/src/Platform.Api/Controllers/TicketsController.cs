@@ -26,7 +26,7 @@ public class TicketsController : ApiControllerBase
         t.Id, t.Title, t.Description, t.Category, t.Priority, t.Status, t.ResolutionNote, t.CreatedAt,
         t.ReporterId, reporterName = names.GetValueOrDefault(t.ReporterId),
         t.AssigneeId, assigneeName = t.AssigneeId is Guid a ? names.GetValueOrDefault(a) : null,
-        t.WorkItemId, t.IncidentId, t.ResolvedAt, t.MergedIntoId, t.WaitingSince, t.RequestTypeId, t.ApprovalStatus,
+        t.WorkItemId, t.IncidentId, t.ResolvedAt, t.MergedIntoId, t.WaitingSince, t.RequestTypeId, t.ApprovalStatus, t.ProblemId,
         watchers = t.Watchers.Select(w => new { id = w, name = names.GetValueOrDefault(w) }),
         workItemKey = t.WorkItemId is Guid wid && itemKeys is not null ? itemKeys.GetValueOrDefault(wid) : null,
         sla = Sla.Dto(t, DateTime.UtcNow),

@@ -214,6 +214,7 @@ public class Ticket : ITenantEntity
     public Guid? WorkItemId { get; set; }   // göreve çevrildiyse
     public Guid? IncidentId { get; set; }   // büyük bir olaya bağlandıysa
     public Guid? MergedIntoId { get; set; } // başka bir ticket ile birleştirildiyse (bu ticket kapanır)
+    public Guid? ProblemId { get; set; }     // tekrarlayan bir sorunun (problem kaydının) parçası
     public Guid? RequestTypeId { get; set; } // talep türü (Arıza, Yeni donanım, Yazılım lisansı…)
     public string? FormData { get; set; }    // türün formundaki cevaplar (JSON: alan anahtarı → değer)
     public string? ApprovalStatus { get; set; } // null (onay gerekmez) | pending | approved | rejected
@@ -231,6 +232,37 @@ public class Ticket : ITenantEntity
     public int? CsatRating { get; set; }            // 1-5
     public string? CsatComment { get; set; }
     public DateTime? CsatAt { get; set; }
+}
+
+// Problem kaydı (ITIL): aynı sorun tekrar tekrar geliyorsa her talebi ayrı çözmek yerine kök neden aranır.
+// Talepler probleme bağlanır; geçici çözüm herkese duyurulur, kalıcı çözüm için projeye görev açılır.
+public static class ProblemStatus
+{
+    public const string Analysis = "analysis", KnownError = "known_error", Resolved = "resolved", Closed = "closed";
+    public static readonly string[] All = { Analysis, KnownError, Resolved, Closed };
+}
+
+public class Problem : ITenantEntity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public int Number { get; set; }                    // PRB-12
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string? RootCause { get; set; }
+    public string? Workaround { get; set; }            // geçici çözüm: kalıcı düzelene kadar ne yapılmalı
+    public string? Resolution { get; set; }
+    public string Status { get; set; } = ProblemStatus.Analysis;
+    public string Category { get; set; } = "Diğer";
+    public string Priority { get; set; } = "Medium";
+    public Guid? OwnerId { get; set; }
+    public Guid CreatedById { get; set; }
+    public Guid? WorkItemId { get; set; }              // kalıcı çözüm görevi
+    public Guid? ArticleId { get; set; }               // geçici çözüm bilgi bankasında
+    public string Source { get; set; } = "manual";     // manual | recurring (tekrarlayan sorun önerisinden)
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ResolvedAt { get; set; }
 }
 
 // Talep türü: kurumun kendi süreçleri ("Yazılım lisansı" → departman yöneticisi onayı → destek).
