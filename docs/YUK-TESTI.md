@@ -101,6 +101,27 @@ Aynı veri, aynı yük (100 kullanıcı). Tek fark: talep tablosundaki 4 indeks 
 - En büyük kazanç **veriyi belleğe çekmemekten** geldi (hesabı veritabanına yaptırmak, sayfalamak). İndeksler ikinci sırada, ama tek başına yaklaşık 16 kat fark yaratıyor.
 - Kalan en yavaş ekran gösterge paneli (p95 ~950 ms, hedefin hemen altında). Sonraki adım: proje ve iş öğesi özetlerini de veritabanına taşımak.
 
+## Yol haritası ölçümü: 200 kullanıcı, 10 dakika
+
+Yukarıdaki üç ölçüm 90 saniyelikti ve giriş, mesaj, asistan içermiyordu. Senaryoya eklendi:
+
+| İşlem | Oran | Not |
+|---|---|---|
+| Talebe mesaj | %1,5 | Destek ekibinin iç notu |
+| Giriş | Dakikada 4 | Giriş IP başına dakikada 10 ile sınırlı; tek makineden daha fazlası ölçülemez |
+| Asistan sorusu | `ASISTAN` ile (varsayılan kapalı) | Ollama gerekir. Süresi ayrı raporlanır, p95 hedefine girmez |
+
+Hedef: asistan hariç p95 < 500 ms, hata < %1.
+
+**10 dakikalık, 100.000 talepli koşu henüz yapılmadı.** Senaryo 22 Aralık 2026'da geliştirme bilgisayarında kısa koşularla doğrulandı (yalnızca demo verisi, yaklaşık 270 talep; hedefin kanıtı sayılmaz):
+
+| Koşu | İstek | p95 (asistan hariç) | Hata | Giriş p95 | Mesaj p95 | Asistan p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| 20 kullanıcı, 60 sn, `ASISTAN=0.02` | 1.541 | 40 ms | %0 | 122 ms | 38 ms | 2,8 sn |
+| 200 kullanıcı, 60 sn, asistan kapalı | 15.842 | 36 ms | %0 | 127 ms | 41 ms | – |
+
+Çalıştırmak için: Actions → **yük testi** → süre `10m`, kullanıcı seviyeleri `200`. Yerelde: `SURE=10m SEVIYELER="200" ASISTAN=0.01 bash loadtest/calistir.sh`.
+
 ## Tekrar çalıştırma
 
 - **GitHub:** Actions → **yük testi** → Run workflow (talep sayısı, süre ve kullanıcı seviyeleri seçilebilir). Rapor işin özet sayfasında, grafikler ve sorgu planları `yuk-testi-raporu` çıktısında. Ayda bir kendiliğinden de çalışır.

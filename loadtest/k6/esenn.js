@@ -13,6 +13,7 @@ const VUS = parseInt(__ENV.VUS || '100', 10);
 const SURE = __ENV.SURE || '2m';
 const ETIKET = __ENV.ETIKET || 'yuk';
 const YAZMA = parseFloat(__ENV.YAZMA || '0.03');
+const ASISTAN = parseFloat(__ENV.ASISTAN || '0');   // asistan sorusu oranı (ör. 0.01). Ollama gerekir; süresi ayrı raporlanır
 const SIFRE = __ENV.SIFRE || 'Demo123!';
 
 export const options = {
@@ -27,10 +28,15 @@ export const options = {
       ],
       gracefulRampDown: '10s',
     },
+    // Test sürerken de giriş yapılabiliyor mu? Giriş IP başına dakikada 10 istekle sınırlı; dakikada 4 deneme sınırın altında kalır.
+    giris: {
+      executor: 'constant-arrival-rate', exec: 'girisYap', rate: 4, timeUnit: '1m', duration: SURE, startTime: '65s',
+      preAllocatedVUs: 2,
+    },
   },
   thresholds: {
     http_req_failed: ['rate<0.01'],             // %1'den az hata
-    http_req_duration: ['p(95)<1000'],          // isteklerin %95'i 1 sn altında
+    'islem{grup:uygulama}': ['p(95)<500'],      // yol haritası hedefi: asistan hariç p95 < 500 ms
     'islem{tur:kuyruk}': ['p(95)<1500'],
     // Aşağıdakiler raporda işlem bazında süre görünsün diye (k6 alt ölçümleri yalnızca eşik varsa özetler)
     'islem{tur:taleplerim}': ['p(95)<5000'],
@@ -39,6 +45,9 @@ export const options = {
     'islem{tur:talep_detayi}': ['p(95)<5000'],
     'islem{tur:pano}': ['p(95)<5000'],
     'islem{tur:sla_raporu}': ['p(95)<5000'],
+    'islem{tur:mesaj}': ['p(95)<5000'],
+    'islem{tur:giris}': ['p(95)<5000'],
+    'islem{tur:asistan}': ['p(95)<60000'],
   },
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };
@@ -74,15 +83,27 @@ function sec(arr) {
 }
 
 function olc(tur, r, beklenen = 200) {
-  islem.add(r.timings.duration, { tur });
+  islem.add(r.timings.duration, { tur, grup: tur === 'asistan' ? 'yapay_zeka' : 'uygulama' });
   check(r, { [`${tur} ${beklenen}`]: (x) => x.status === beklenen });
+}
+
+// Dakikada 4 giriş (yukarıdaki "giris" senaryosu)
+export function girisYap() {
+  olc('giris', http.post(`${BASE}/api/auth/login`, JSON.stringify({ email: 'burak@anka.com', password: SIFRE }),
+    { headers: { 'Content-Type': 'application/json' }, tags: { tur: 'giris' } }));
 }
 
 const ARAMA = ['vpn', 'yazıcı', 'şifre', 'outlook', 'teams', 'erp', 'wi-fi', 'monitör'];
 
 export default function (d) {
   const p = Math.random();
-  if (p < YAZMA) {
+  if (Math.random() < ASISTAN) {
+    olc('asistan', http.post(`${BASE}/api/assistant/ask`, JSON.stringify({ question: `${sec(ARAMA)} sorunu yaşıyorum, ne yapmalıyım?` }),
+      { headers: hdr(sec(d.t.calisan)), tags: { tur: 'asistan' }, timeout: '90s' }));
+  } else if (d.ids.length && Math.random() < YAZMA / 2) {
+    olc('mesaj', http.post(`${BASE}/api/tickets/${sec(d.ids)}/messages`, JSON.stringify({ body: '[Yük testi] iç not', internal: true }),
+      { headers: hdr(sec(d.t.destek)), tags: { tur: 'mesaj' } }));
+  } else if (p < YAZMA) {
     const r = http.post(`${BASE}/api/tickets`, JSON.stringify({
       title: `[Yük testi] ${sec(ARAMA)} sorunu ${__VU}-${__ITER}`,
       description: 'k6 yük testi tarafından oluşturuldu.', category: 'Diğer', priority: 'Low',
@@ -111,7 +132,7 @@ export default function (d) {
 export function handleSummary(data) {
   return {
     [`/lt/sonuc/${ETIKET}.json`]: JSON.stringify(data),
-    stdout: `\n${ETIKET}: p95=${data.metrics.http_req_duration.values['p(95)'].toFixed(0)} ms, ` +
+    stdout: `\n${ETIKET}: p95=${data.metrics['islem{grup:uygulama}'].values['p(95)'].toFixed(0)} ms (asistan hariç), ` +
       `hata=%${(data.metrics.http_req_failed.values.rate * 100).toFixed(2)}, ` +
       `istek/sn=${data.metrics.http_reqs.values.rate.toFixed(1)}\n`,
   };

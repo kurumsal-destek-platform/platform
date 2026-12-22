@@ -1,0 +1,50 @@
+{"id": "T01", "title": "VPN 809 hatası", "description": "Evden bağlanırken hata 809 çıkıyor.", "cluster": "vpn-809"}
+{"id": "T02", "title": "VPN hata 809 veriyor", "description": "Anka Connect 809 kodu ile kapanıyor.", "cluster": "vpn-809"}
+{"id": "T03", "title": "Evden VPN bağlanmıyor", "description": "809 numaralı hata alıyorum, dosya sunucusuna erişemiyorum.", "cluster": "vpn-809"}
+{"id": "T04", "title": "Anka Connect 809", "description": "VPN sunucusuna bağlanamadım, 809 diyor.", "cluster": "vpn-809"}
+{"id": "T05", "title": "VPN'e giremiyorum", "description": "Bağlan deyince hata 809 görünüyor.", "cluster": "vpn-809"}
+{"id": "T06", "title": "Uzaktan bağlantı kurulamıyor 809", "description": "Evdeki internetten VPN açılmıyor, kod 809.", "cluster": "vpn-809"}
+{"id": "T07", "title": "VPN çalışmıyor", "description": "Sabahtan beri 809 hatası veriyor.", "cluster": "vpn-809"}
+{"id": "T08", "title": "Hata 809 nedir", "description": "VPN istemcisi bağlanırken çıktı.", "cluster": "vpn-809"}
+{"id": "T09", "title": "Yazıcı kağıt sıkıştırıyor", "description": "Kat 3 yazıcısı sürekli kağıt sıkıştırıyor.", "cluster": "yazici-kagit"}
+{"id": "T10", "title": "Kat 3 yazıcıda kağıt sıkışması", "description": "Her çıktıda kağıt takılıyor.", "cluster": "yazici-kagit"}
+{"id": "T11", "title": "Yazıcıda kağıt takılıyor", "description": "3. kattaki yazıcı kağıdı içeride bırakıyor.", "cluster": "yazici-kagit"}
+{"id": "T12", "title": "Kağıt sıkışması", "description": "Yazıcı çift kağıt alıyor ve sıkışıyor.", "cluster": "yazici-kagit"}
+{"id": "T13", "title": "Yazıcı yine sıkıştı", "description": "Kat 3'teki yazıcıda kağıt kaldı.", "cluster": "yazici-kagit"}
+{"id": "T14", "title": "Printer kağıt sıkıştırdı", "description": "Tepsiden kağıt alırken sıkışıyor.", "cluster": "yazici-kagit"}
+{"id": "T15", "title": "Çıktı alırken kağıt sıkışıyor", "description": "Üçüncü kat yazıcısı arızalı.", "cluster": "yazici-kagit"}
+{"id": "T16", "title": "Outlook sürekli şifre soruyor", "description": "Şifreyi giriyorum yine soruyor.", "cluster": "outlook-sifre"}
+{"id": "T17", "title": "Outlook şifre penceresi kapanmıyor", "description": "Doğru şifreyi yazıyorum, tekrar istiyor.", "cluster": "outlook-sifre"}
+{"id": "T18", "title": "Outlook giriş istiyor", "description": "Her açılışta parola soruyor.", "cluster": "outlook-sifre"}
+{"id": "T19", "title": "Mail programı şifre istiyor", "description": "Outlook şifremi hatırlamıyor.", "cluster": "outlook-sifre"}
+{"id": "T20", "title": "Outlook parola döngüsü", "description": "Şifre ekranı tekrar tekrar geliyor.", "cluster": "outlook-sifre"}
+{"id": "T21", "title": "Outlook'ta oturum açma penceresi", "description": "Sürekli kimlik bilgisi istiyor.", "cluster": "outlook-sifre"}
+{"id": "T22", "title": "Outlook şifremi kabul etmiyor", "description": "Doğru girdiğim halde yeniden soruyor.", "cluster": "outlook-sifre"}
+{"id": "T23", "title": "ERP'de fatura ekranı açılmıyor", "description": "Yetkiniz yok diyor.", "cluster": "erp-yetki"}
+{"id": "T24", "title": "ERP yetki hatası", "description": "Fatura modülüne giremiyorum, yetkisiz işlem.", "cluster": "erp-yetki"}
+{"id": "T25", "title": "Logo fatura modülü yetkisi yok", "description": "Fatura kesemiyorum, yetki hatası veriyor.", "cluster": "erp-yetki"}
+{"id": "T26", "title": "Fatura modülüne erişemiyorum", "description": "ERP'de yetki yetersiz uyarısı çıkıyor.", "cluster": "erp-yetki"}
+{"id": "T27", "title": "ERP fatura yetkisi", "description": "Dün çalışıyordu, bugün yetkiniz yok diyor.", "cluster": "erp-yetki"}
+{"id": "T28", "title": "ERP'de yetkim silinmiş", "description": "Fatura menüsü gelmiyor.", "cluster": "erp-yetki"}
+{"id": "T29", "title": "Hesabım kilitlendi", "description": "Giriş yaparken hesap kilitli diyor.", "cluster": "hesap-kilit"}
+{"id": "T30", "title": "Hesap kilitli uyarısı", "description": "Bilgisayara giremiyorum, hesabım kilitlenmiş.", "cluster": "hesap-kilit"}
+{"id": "T31", "title": "Kullanıcı hesabım sürekli kilitleniyor", "description": "Günde üç kez kilitleniyor.", "cluster": "hesap-kilit"}
+{"id": "T32", "title": "Windows hesabı kilitli", "description": "Oturum açamıyorum, hesap kilitlendi.", "cluster": "hesap-kilit"}
+{"id": "T33", "title": "Hesabım yine kilitlendi", "description": "Açtırmıştım, tekrar kilitlendi.", "cluster": "hesap-kilit"}
+{"id": "T34", "title": "Teams'te sesim gitmiyor", "description": "Toplantıda beni duymuyorlar.", "cluster": "teams-ses"}
+{"id": "T35", "title": "Teams mikrofon çalışmıyor", "description": "Karşı taraf sesimi duymuyor.", "cluster": "teams-ses"}
+{"id": "T36", "title": "Toplantıda ses yok", "description": "Teams görüşmesinde sesim çıkmıyor.", "cluster": "teams-ses"}
+{"id": "T37", "title": "Mikrofonum Teams'te algılanmıyor", "description": "Toplantıda konuşamıyorum.", "cluster": "teams-ses"}
+{"id": "T38", "title": "Teams ses sorunu", "description": "Beni kimse duyamıyor.", "cluster": "teams-ses"}
+{"id": "T39", "title": "Mouse talebi", "description": "Farem bozuldu, yenisi lazım.", "cluster": null}
+{"id": "T40", "title": "Misafir Wi-Fi şifresi", "description": "Ziyaretçimiz için internet gerekiyor.", "cluster": null}
+{"id": "T41", "title": "Yeni çalışana hesap açılması", "description": "Pazartesi başlayacak arkadaş için.", "cluster": null}
+{"id": "T42", "title": "Giriş kartım çalışmıyor", "description": "Turnikeden geçemiyorum.", "cluster": null}
+{"id": "T43", "title": "Adobe Acrobat Pro talebi", "description": "PDF düzenlemem gerekiyor.", "cluster": null}
+{"id": "T44", "title": "Laptop çok ısınıyor", "description": "Fan sürekli bağırıyor.", "cluster": null}
+{"id": "T45", "title": "Toplantı odası takvimde görünmüyor", "description": "Oda listesi boş geliyor.", "cluster": null}
+{"id": "T46", "title": "Şüpheli mail geldi", "description": "Kargo firması adına link gönderilmiş.", "cluster": null}
+{"id": "T47", "title": "Masraf formu kaydedilmiyor", "description": "Gönder düğmesi pasif.", "cluster": null}
+{"id": "T48", "title": "İkinci monitör çalışmıyor", "description": "Docking istasyonuna takınca görüntü yok.", "cluster": null}
+{"id": "T49", "title": "GitLab 2FA kodu geçersiz", "description": "Kod kabul edilmiyor.", "cluster": null}
+{"id": "T50", "title": "İzin bakiyem yanlış görünüyor", "description": "İK portalında 5 gün eksik.", "cluster": null}

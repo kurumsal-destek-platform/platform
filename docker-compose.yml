@@ -123,10 +123,20 @@ services:
     command:
       - |
         while true; do
+          # Veritabanı hazır olmadan başlama; önce geçici dosyaya yaz, okunabildiğini doğrula, sonra asıl adını ver.
+          # Böylece yarım/boş yedek kalmaz. Başarısızsa 24 saat değil 5 dakika sonra yeniden dene; eski yedekler
+          # ancak yenisi alınınca silinir.
+          until pg_isready -q -h db -U platform; do sleep 3; done
           f=/backups/platform-$$(date +%Y%m%d-%H%M).dump
-          pg_dump -h db -U platform -d platform -Fc -f "$$f" && echo "Yedek alındı: $$f"
-          find /backups -name 'platform-*.dump' -mtime +7 -delete
-          sleep 86400
+          t=/backups/alinan-yedek.tmp
+          if pg_dump -h db -U platform -d platform -Fc -f "$$t" && pg_restore -l "$$t" > /dev/null && mv "$$t" "$$f"; then
+            echo "Yedek alındı: $$f"
+            find /backups -name 'platform-*.dump' -mtime +7 -delete
+            sleep 86400
+          else
+            echo "YEDEK ALINAMADI, 5 dakika sonra yeniden denenecek" >&2
+            sleep 300
+          fi
         done
 
   rag:
@@ -146,6 +156,10 @@ services:
       DUP_THRESHOLD: ${RAG_DUP_THRESHOLD:-0.72}
       # Modeller Ollama'nın belleğinde ne kadar kalsın (sunum sırasında soğumasın)
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      # Ollama'ya aynı anda en fazla kaç çağrı gitsin (gerisi sırada bekler). GPU'lu sunucuda artırılabilir
+      MODEL_SLOTS: ${RAG_MODEL_SLOTS:-2}
+      # Tekrarlayan sorun tespiti: küme içi en az benzerlik (yükseltmek = daha az ama daha kesin küme)
+      RECUR_THRESHOLD: ${RAG_RECUR_THRESHOLD:-0.64}
       # Sadece API'den gelen istekler (bu anahtarla) kabul edilir; firma verisi dışarıdan sorgulanamaz
       INTERNAL_API_KEY: ${RAG_API_KEY:-gelistirme-rag-anahtari-degistirin}
       # Otomatik kontrol (smoke_test) Mailpit'i bu bilgiyle okur

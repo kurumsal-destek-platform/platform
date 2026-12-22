@@ -27,4 +27,4 @@ Aynı veri ekranda tablo, `?format=xlsx` ile Excel. Excel paket kullanmadan üre
 
 Durumlar: `analysis` (analiz) → `known_error` (bilinen hata) → `resolved` → `closed`. Diğer uçlar: `GET /api/problems?status=`, `GET /{id}` (bağlı talepler), `POST /{id}/tickets` ekle, `DELETE /{id}/tickets/{ticketId}` çıkar.
 
-**RAG için sözleşme (Naciye):** `POST /recurring` `{tenant_id, days, min_size, min_people}` → `{clusters: [{title, ticket_ids: [...]}]}`. Backend istatistikleri kendisi hesaplar; uç yoksa ya da hata verirse kelime benzerliğine düşer.
+**RAG için sözleşme (Naciye):** `POST /recurring` `{tenant_id, days, min_size, min_people}` → `{clusters: [{title, ticket_ids: [...]}]}`. Backend istatistikleri kendisi hesaplar; uç yoksa ya da hata verirse kelime benzerliğine düşer. RAG tarafı hazır; ek alanlar ve kök neden önerisi (`/recurring/suggestion`): [YAPAY-ZEKA.md](YAPAY-ZEKA.md).
