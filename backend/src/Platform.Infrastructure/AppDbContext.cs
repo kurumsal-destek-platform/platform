@@ -94,6 +94,16 @@ public class AppDbContext : DbContext
         b.Entity<Problem>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<Problem>().HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
         b.Entity<Ticket>().HasIndex(x => x.ProblemId);
+        // Performans: liste, filtre ve raporların sık kullandığı alanlar (PostgreSQL yabancı anahtarlara kendiliğinden indeks açmaz)
+        b.Entity<Ticket>().HasIndex(x => new { x.TenantId, x.CreatedAt });
+        b.Entity<Ticket>().HasIndex(x => new { x.TenantId, x.Status });
+        b.Entity<Ticket>().HasIndex(x => x.AssigneeId);
+        b.Entity<Ticket>().HasIndex(x => x.ReporterId);
+        b.Entity<WorkItem>().HasIndex(x => x.ProjectId);
+        b.Entity<Comment>().HasIndex(x => x.WorkItemId);
+        b.Entity<Attachment>().HasIndex(x => x.TicketId);
+        b.Entity<Attachment>().HasIndex(x => x.WorkItemId);
+        b.Entity<Article>().HasIndex(x => x.TenantId);
         b.Entity<SsoConfig>().HasIndex(x => x.TenantId).IsUnique();
         b.Entity<User>().HasIndex(x => x.SsoSubject);
         b.Entity<TicketApproval>().HasQueryFilter(e => e.TenantId == CurrentTenantId);

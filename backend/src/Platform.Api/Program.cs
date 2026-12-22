@@ -173,7 +173,8 @@ builder.Services.AddSwaggerGen(c =>
         }
     });
 });
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks().AddCheck<DatabaseReadyCheck>("database", tags: new[] { "ready" });
+builder.Services.AddHostedService<RetentionService>();   // saklama politikası (denetim kaydı, eski talep içerikleri)
 
 var app = builder.Build();
 
@@ -203,9 +204,23 @@ app.UseCsrfProtection();
 app.UseAuthentication();
 app.UseRateLimiter();   // kimlikten sonra: genel sınır kullanıcı bazında sayılsın
 app.UseMfaSetupGate();
+// Her log satırına kullanıcı, firma ve istek numarası eklenir (JSON log'da sorun ararken hangi isteğe ait olduğu bulunur)
+app.Use(async (ctx, next) =>
+{
+    var log = ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Istek");
+    using (log.BeginScope(new Dictionary<string, object?>
+    {
+        ["TraceId"] = System.Diagnostics.Activity.Current?.Id ?? ctx.TraceIdentifier,
+        ["UserId"] = ctx.User.FindFirst("sub")?.Value,
+        ["TenantId"] = ctx.User.FindFirst("tenant_id")?.Value,
+    }))
+        await next();
+});
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<LiveHub>("/hubs/live");
-app.MapHealthChecks("/health");
+// /health: uygulama ayakta mı (bağımlılık kontrolü yok) · /health/ready: veritabanı dahil hazır mı
+app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
 app.Run();
