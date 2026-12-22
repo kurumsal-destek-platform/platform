@@ -76,6 +76,12 @@ public class SystemController : ApiControllerBase
         }
 
         // 4) SLA bekçisi
+        // Gerçek posta kutusu (IMAP) ayarlıysa son okuma ve hata
+        if (!string.IsNullOrWhiteSpace(_cfg["Mail:Inbound:Imap:Host"]))
+            checks.Add(new("imap", $"Gelen e-posta (IMAP: {_cfg["Mail:Inbound:Imap:Host"]})",
+                ImapInbox.LastError is not null ? "down" : ImapInbox.LastRunAt is null ? "warn" : "ok",
+                ImapInbox.LastError is string ie ? $"Okunamadı: {ie}" : ImapInbox.LastRunAt is DateTime ir ? $"Son okuma {(DateTime.UtcNow - ir).TotalSeconds:0} sn önce" : "Henüz okunmadı"));
+
         var last = SlaMonitor.LastRunAt;
         checks.Add(new("sla", "SLA bekçisi (arka plan)",
             last is null ? "warn" : (DateTime.UtcNow - last.Value).TotalMinutes < 3 ? "ok" : "down",

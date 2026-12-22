@@ -61,6 +61,7 @@ builder.Services.AddSignalR();
 builder.Services.AddHostedService<SlaMonitor>();
 builder.Services.AddScoped<MailProcessor>();
 builder.Services.AddHostedService<MailpitInbox>();          // Mail:Inbound:MailpitUrl boşsa çalışmaz
+builder.Services.AddHostedService<ImapInbox>();             // Mail:Inbound:Imap:Host boşsa çalışmaz (gerçek posta kutusu)
 builder.Services.AddHostedService<WeeklyDigestService>();
 
 builder.Services

@@ -884,6 +884,38 @@ def _():
     )
 
 
+@check("E-posta eki talebe ekleniyor + sahte gönderen reddi")
+def _():
+    ch = c.get(f"{API}/api/mail/channel", headers=H(S["tok"])).json()
+    if not ch.get("mailpitInbox"):
+        return SKIP, "gelen kutusu kapalı (MAILPIT_INBOX_URL boş)"
+    code = uuid.uuid4().hex[:6]
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = "Ayşe Demir <ayse@anka.com>", ch["supportAddress"], f"Ekran görüntüsü ekte {code}"
+    m.set_content("Hata ekranı ekte.")
+    m.add_attachment(b"\x89PNG\r\n\x1a\n" + b"0" * 2048, maintype="image", subtype="png", filename="hata ekranı.png")
+    spoof = EmailMessage()
+    spoof["From"], spoof["To"], spoof["Subject"] = "ceo@anka.com", ch["supportAddress"], f"Acil şifre sıfırla {code}x"
+    spoof["Authentication-Results"] = "mx.anka.com; spf=fail smtp.mailfrom=ceo@anka.com; dkim=none; dmarc=fail"
+    spoof.set_content("Şifremi hemen sıfırlayın.")
+    with smtplib.SMTP(urlparse(MAIL).hostname, 1025, timeout=10) as smtp:
+        smtp.send_message(m)
+        smtp.send_message(spoof)
+
+    def find(q):
+        r = c.get(f"{API}/api/tickets", params={"page": 1, "pageSize": 5, "search": q}, headers=H(S["tok"]))
+        items = r.json().get("items", []) if r.status_code == 200 else []
+        return items[0] if items else None
+
+    t = wait_for(lambda: find(code))
+    assert t, "45 sn içinde ekli e-postadan talep oluşmadı"
+    atts = c.get(f"{API}/api/tickets/{t['id']}/attachments", headers=H(S["tok"])).json()
+    assert any(a["fileName"] == "hata ekranı.png" for a in atts), f"ek talebe eklenmedi: {atts}"
+    time.sleep(12)  # sahte e-posta da bir tur okunmuş olsun
+    assert find(code + "x") is None, "SPF/DMARC'tan geçmeyen e-posta talep açtı"
+    return OK, "PNG eki talepte · dmarc=fail olan sahte e-posta reddedildi"
+
+
 @check("E-posta cevabı ticket'a düşüyor")
 def _():
     t = S.get("mail_ticket")

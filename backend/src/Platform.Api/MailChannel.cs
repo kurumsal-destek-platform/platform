@@ -14,7 +14,8 @@ namespace Platform.Api;
 // Giden: destek ekibinin ticket cevabı çalışana e-posta olarak gider (konu etiketi sayesinde cevap aynı ticket'a düşer).
 // Kaynaklar: Mailpit (geliştirme/demo, MailpitInbox servisi) veya sağlayıcı webhook'u (POST /api/inbound/email).
 
-public record InboundMail(string From, string Subject, string Text);
+// AuthResults: alıcı sunucunun yazdığı SPF/DKIM/DMARC sonucu (IMAP'te var). Attachments: e-postanın ekleri.
+public record InboundMail(string From, string Subject, string Text, string? AuthResults = null, List<MimeAttachment>? Attachments = null);
 
 public static class MailText
 {
@@ -90,6 +91,21 @@ public class MailProcessor
         var user = await _db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Email.ToLower() == from && u.IsActive, ct);
         if (user is null) { _log.LogInformation("Bilinmeyen göndericiden e-posta yok sayıldı: {From}", from); return "ignored:unknown_sender"; }
         var tid = user.TenantId;
+
+        // Gönderen taklidi: "From" başlığı kolayca uydurulur. Alıcı sunucu SPF/DKIM/DMARC doğrulamasından
+        // geçmediğini yazdıysa e-posta talep açmaz. Başlık hiç yoksa Mail:Inbound:RequireAuthentication=true ile reddedilir.
+        var verdict = Mime.Verdict(mail.AuthResults);
+        if (verdict == Mime.AuthVerdict.Fail || (verdict == Mime.AuthVerdict.None && _cfg.GetValue("Mail:Inbound:RequireAuthentication", false)))
+        {
+            _db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tid, UserId = user.Id, UserName = user.FullName, Method = "MAIL", StatusCode = 403, Path = "e-posta",
+                Action = verdict == Mime.AuthVerdict.Fail ? "E-posta reddedildi: gönderen doğrulanamadı (SPF/DKIM/DMARC)" : "E-posta reddedildi: doğrulama bilgisi yok",
+            });
+            await _db.SaveChangesAsync(ct);
+            _log.LogWarning("Doğrulanamayan e-posta reddedildi: {From} ({Auth})", from, mail.AuthResults);
+            return verdict == Mime.AuthVerdict.Fail ? "ignored:auth_failed" : "ignored:auth_missing";
+        }
         // KVKK kalkanı: e-postayla gelen TC/kart/IBAN/şifre de kaydedilmeden maskelenir
         var shield = new PiiShield.Session();
         var body = shield.Clean(TextUtil.Snip(MailText.StripQuoted(mail.Text), 8000));
@@ -112,6 +128,7 @@ public class MailProcessor
             {
                 if (body.Length == 0) return "ignored:empty";
                 _db.TicketMessages.Add(new TicketMessage { TenantId = tid, TicketId = t.Id, AuthorId = user.Id, Body = "📧 " + body });
+                await SaveAttachmentsAsync(mail, tid, t.Id, user.Id, ct);
                 if (t.ReporterId == user.Id)
                 {
                     await Sla.ResumeIfWaitingAsync(_db, t, user.Id);
@@ -132,10 +149,11 @@ public class MailProcessor
             Description = body.Length > 0 ? body : "(e-posta gövdesi boş)", ReporterId = user.Id,
         };
         await TicketIntake.CreateAsync(_db, ticket, user.Id, from, ct);
+        var saved = await SaveAttachmentsAsync(mail, tid, ticket.Id, user.Id, ct);
         _db.TicketMessages.Add(new TicketMessage
         {
             TenantId = tid, TicketId = ticket.Id, AuthorId = TicketIntake.System, Internal = true,
-            Body = $"📧 E-postadan oluşturuldu ({from}).",
+            Body = $"📧 E-postadan oluşturuldu ({from}){(saved > 0 ? $", {saved} ek" : "")}.",
         });
         await _db.SaveChangesAsync(ct);
         await LiveHub.BroadcastAsync(_hub, tid, "/api/tickets");
@@ -146,6 +164,35 @@ public class MailProcessor
                 "Gelişmeleri e-postayla bildireceğiz; bu e-postayı yanıtlayarak ek bilgi gönderebilirsiniz.",
                 AuthTokens.FrontendUrl(_cfg, $"/tickets?open={ticket.Id}"), "Ticket'ı görüntüle"));
         return $"created:{ticket.Id}";
+    }
+
+    // E-posta ekleri talebe eklenir (portaldaki kurallarla: türü ve boyutu uygunsa). Uymayanlar iç not olarak yazılır.
+    private async Task<int> SaveAttachmentsAsync(InboundMail mail, Guid tid, Guid ticketId, Guid userId, CancellationToken ct)
+    {
+        if (mail.Attachments is not { Count: > 0 } list) return 0;
+        var dir = _cfg["Uploads:Path"] ?? _cfg["Storage:Uploads"] ?? Path.Combine(AppContext.BaseDirectory, "uploads");
+        Directory.CreateDirectory(dir);
+        var saved = 0; var skipped = new List<string>();
+        foreach (var a in list.Take(10))
+        {
+            if (Controllers.AttachmentsController.Validate(a.FileName, a.Data.Length) is string why) { skipped.Add($"{a.FileName} ({why})"); continue; }
+            var att = new Attachment
+            {
+                TenantId = tid, TicketId = ticketId, FileName = a.FileName, ContentType = SecurityRules.SafeContentType(a.FileName),
+                Size = a.Data.Length, UploadedBy = userId, StoredName = $"{Guid.NewGuid():N}{Path.GetExtension(a.FileName).ToLowerInvariant()}",
+            };
+            await File.WriteAllBytesAsync(Path.Combine(dir, att.StoredName), a.Data, ct);
+            _db.Attachments.Add(att);
+            saved++;
+        }
+        if (list.Count > 10) skipped.Add($"{list.Count - 10} ek daha (bir e-postada en fazla 10)");
+        if (skipped.Count > 0)
+            _db.TicketMessages.Add(new TicketMessage
+            {
+                TenantId = tid, TicketId = ticketId, AuthorId = TicketIntake.System, Internal = true,
+                Body = "📎 Eklenmeyen e-posta ekleri: " + string.Join("; ", skipped),
+            });
+        return saved;
     }
 
     // Destek ekibinin cevabı → çalışana e-posta
@@ -175,7 +222,6 @@ public class MailpitInbox : BackgroundService
     private record Addr(string Address);
     private record Summary(string ID, Addr From, List<Addr> To, string Subject, bool Read);
     private record SearchResult(List<Summary> Messages);
-    private record Full(string ID, Addr From, string Subject, string Text);
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -202,10 +248,11 @@ public class MailpitInbox : BackgroundService
         {
             // Önce "okundu" işaretle: işlem hata verse bile aynı mail sonsuz döngüde tekrar işlenmesin
             await c.PutAsJsonAsync($"{url}/api/v1/messages", new { IDs = new[] { s.ID }, Read = true }, ct);
-            var full = await c.GetFromJsonAsync<Full>($"{url}/api/v1/message/{s.ID}", ct);
-            if (full is null) continue;
-            var result = await proc.ProcessAsync(new InboundMail(full.From.Address, full.Subject ?? "", full.Text ?? ""), ct);
-            _log.LogInformation("Gelen e-posta işlendi: {Subject} → {Result}", full.Subject, result);
+            // Ham e-posta (IMAP ile aynı çözücü): ekler ve SPF/DKIM bilgisi de gelir
+            var raw = await c.GetByteArrayAsync($"{url}/api/v1/message/{s.ID}/raw", ct);
+            var msg = Mime.Parse(raw);
+            var result = await proc.ProcessAsync(new InboundMail(msg.From, msg.Subject, msg.Text, msg.AuthResults, msg.Attachments), ct);
+            _log.LogInformation("Gelen e-posta işlendi: {Subject} → {Result}", msg.Subject, result);
         }
     }
 }
