@@ -798,6 +798,38 @@ def _():
     return OK, "keşif · Admin ayarı · common adres reddi · durum çerezsiz dönüş reddi (gerçek giriş için Entra kaydı gerekir)"
 
 
+@check("Raporlar + Excel")
+def _():
+    kinds = c.get(f"{API}/api/reports", headers=H(S["tok"]))
+    assert kinds.status_code == 200 and len(kinds.json()) >= 6, f"rapor listesi HTTP {kinds.status_code}"
+    r = c.get(f"{API}/api/reports/sla", params={"from": "2025-01-01"}, headers=H(S["tok"])).json()
+    assert r["rows"] and r["rows"][-1][0] == "Toplam", "SLA raporunda toplam satırı yok"
+    x = c.get(f"{API}/api/reports/tickets", params={"format": "xlsx"}, headers=H(S["tok"]))
+    assert x.status_code == 200 and x.content[:2] == b"PK", "Excel dosyası gelmedi"
+    assert "spreadsheetml" in x.headers.get("content-type", ""), "Excel içerik türü yanlış"
+    etok, _ = login("selin@anka.com")
+    assert c.get(f"{API}/api/reports/sla", headers=H(etok)).status_code == 403, "çalışan raporları gördü"
+    return OK, f"6 rapor · SLA toplam uyum {r['rows'][-1][6]} · Excel {len(x.content) // 1024} KB · çalışana kapalı"
+
+
+@check("Tekrarlayan sorun → problem kaydı")
+def _():
+    cands = c.get(f"{API}/api/problems/candidates", params={"days": 60}, headers=H(S["tok"]))
+    assert cands.status_code == 200, f"öneriler HTTP {cands.status_code}"
+    cl = cands.json()
+    tickets = [t["id"] for t in c.get(f"{API}/api/tickets", params={"page": 1, "pageSize": 3}, headers=H(S["tok"])).json()["items"]]
+    ids = cl[0]["ticketIds"][:3] if cl else tickets
+    p = c.post(f"{API}/api/problems", json={"title": "Smoke: tekrarlayan sorun", "ticketIds": ids, "fromRecurring": bool(cl)}, headers=H(S["tok"]))
+    assert p.status_code == 200 and p.json()["ticketCount"] == len(ids), f"problem HTTP {p.status_code}: {p.text[:100]}"
+    pid = p.json()["id"]
+    w = c.put(f"{API}/api/problems/{pid}", json={"workaround": "Smoke: geçici çözüm adımları"}, headers=H(S["tok"])).json()
+    assert w["status"] == "known_error", f"geçici çözümden sonra durum: {w['status']}"
+    done = c.post(f"{API}/api/problems/{pid}/resolve", json={"resolution": "Smoke: kalıcı çözüm"}, headers=H(S["tok"]))
+    assert done.status_code == 200, f"çözme HTTP {done.status_code}"
+    first = f"{cl[0]['count']} talep / {cl[0]['people']} kişi: \"{cl[0]['title'][:40]}\" ({cl[0]['mode']})" if cl else "öneri yok"
+    return OK, f"{len(cl)} öneri · ilk: {first} · {p.json()['key']} açıldı → bilinen hata → çözüldü"
+
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()
