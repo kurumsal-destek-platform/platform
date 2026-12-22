@@ -50,6 +50,8 @@ builder.Services.AddScoped<ITenantProvider, HttpTenantProvider>();
 builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 builder.Services.AddSingleton(new JwtSettings(jwtKey));
+// Denetim zinciri anahtarı veritabanında değil, burada: ayrı anahtar verilmezse JWT anahtarından türetilir
+AuditChain.Configure(builder.Configuration["Audit:ChainKey"] is { Length: >= 32 } ck ? ck : jwtKey);
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 // Her HttpClient iç servislere (RAG, Mailpit) giderken kimlik bilgisini otomatik ekler
 builder.Services.AddTransient<InternalAuthHandler>();
@@ -188,6 +190,7 @@ using (var scope = app.Services.CreateScope())
     // Seed__Demo=false ise demo şirketleri yüklenmez (gerçek kurulum)
     if (app.Configuration.GetValue("Seed:Demo", true)) Seeder.Seed(db);
     RequestTypeDefaults.Ensure(db);   // her firmaya hazır talep türleri (yeni kurulumlar ve eskiler)
+    AuditChain.BackfillAsync(db).GetAwaiter().GetResult();   // zincirden önceki denetim kayıtları zincire bağlanır (bir kez)
 }
 
 app.UseForwardedHeaders();

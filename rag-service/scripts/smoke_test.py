@@ -855,6 +855,21 @@ def _():
     return OK, f"veritabanı hazır · denetim kaydı {ret.json()['auditRetentionDays']} gün saklanıyor"
 
 
+
+@check("Değiştirilemez denetim kaydı (hash zinciri)")
+def _():
+    atok, _ = login("admin@anka.com")
+    r = c.get(f"{API}/api/audit/verify", headers=H(atok))
+    assert r.status_code == 200, f"doğrulama HTTP {r.status_code}"
+    j = r.json()
+    assert j["ok"], f"zincir bozuk: {j['message']}"
+    assert j["checked"] > 0 and len(j["headHash"]) == 64, "zincirde kayıt yok"
+    rows = c.get(f"{API}/api/audit?days=1", headers=H(atok)).json()
+    assert rows and rows[0].get("seq", 0) > 0 and rows[0].get("hash"), "yeni kayıt zincire bağlanmamış"
+    emp, _ = login("ayse@anka.com")
+    assert c.get(f"{API}/api/audit/verify", headers=H(emp)).status_code == 403, "çalışan zinciri doğrulayabildi"
+    return OK, f"{j['checked']} kayıt doğrulandı (#{j['firstSeq']}–#{j['lastSeq']}) · {j['ms']} ms"
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()
