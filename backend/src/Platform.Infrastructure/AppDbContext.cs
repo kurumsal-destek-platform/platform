@@ -76,6 +76,10 @@ public class AppDbContext : DbContext
         b.Entity<TicketMessage>().HasIndex(x => x.TicketId);
         b.Entity<AuditLog>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<AuditLog>().HasIndex(x => new { x.TenantId, x.At });
+        b.Entity<AuditLog>().HasIndex(x => new { x.TenantId, x.Seq }).IsUnique().HasFilter("\"Seq\" > 0");   // aynı sıra no iki kez verilemez
+        b.Entity<AuditLog>().Property(x => x.PrevHash).HasMaxLength(64);
+        b.Entity<AuditLog>().Property(x => x.Hash).HasMaxLength(64);
+        b.Entity<TenantSettings>().Property(x => x.AuditPrunedHash).HasMaxLength(64);
         b.Entity<TenantSettings>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<AutomationRule>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<CannedResponse>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
@@ -113,7 +117,7 @@ public class AppDbContext : DbContext
     }
 
     // Yeni kayıtlara TenantId'yi otomatik yazar; geliştirici unutsa bile.
-    public override Task<int> SaveChangesAsync(CancellationToken ct = default)
+    public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
         if (CurrentTenantId is Guid tid)
         {
@@ -121,6 +125,19 @@ public class AppDbContext : DbContext
                 if (e.State == EntityState.Added && e.Entity.TenantId == Guid.Empty)
                     e.Entity.TenantId = tid;
         }
-        return base.SaveChangesAsync(ct);
+        // Denetim kaydı eklendiyse: zincire bağla (firma kilidi işlem süresince tutulur)
+        if (!ChangeTracker.Entries<AuditLog>().Any(e => e.State == EntityState.Added)) return await base.SaveChangesAsync(ct);
+        if (!Database.IsRelational() || Database.CurrentTransaction is not null)
+        {
+            await AuditChain.SealPendingAsync(this, ct);
+            return await base.SaveChangesAsync(ct);
+        }
+        await using var tx = await Database.BeginTransactionAsync(ct);
+        await AuditChain.SealPendingAsync(this, ct);
+        var n = await base.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return n;
     }
+
+    public override int SaveChanges() => SaveChangesAsync().GetAwaiter().GetResult();
 }

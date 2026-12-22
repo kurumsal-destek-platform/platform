@@ -73,6 +73,8 @@ services:
       # Dışarıdan yeni şirket hesabı açılabilsin mi? Tek firmaya kurulumda false (çalışanlar davetle gelir)
       Auth__AllowSignup: ${ALLOW_SIGNUP:-true}
       DataProtection__KeysPath: /app/keys
+      # Denetim kaydı zincirinin anahtarı (veritabanında tutulmaz). Boşsa JWT_KEY'den türetilir. Değişirse eski kayıtlar doğrulanamaz.
+      Audit__ChainKey: ${AUDIT_CHAIN_KEY:-}
       # Çerezli oturum: frontend çereze geçince false yapın (token artık JavaScript'e hiç verilmez)
       Auth__BodyToken: ${AUTH_BODY_TOKEN:-true}
       # HTTPS arkasında Secure çerez (ForwardedHeaders ile otomatik de algılanır)
