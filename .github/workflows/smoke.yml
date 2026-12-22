@@ -1,0 +1,49 @@
+# Uçtan uca kontrol: tüm sistemi Docker ile kurar ve rag-service/scripts/smoke_test.py'yi çalıştırır.
+# Ollama CI'da yok; yapay zekâ kontrolleri "uyarı" verir, hata saymaz. Herhangi bir ✗ işi kırmızı yapar.
+name: smoke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Docker smoke testi
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sistemi kur
+        run: docker compose up -d --build
+
+      - name: API hazır olana kadar bekle
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5235/health >/dev/null 2>&1; then
+              echo "API hazır"; exit 0
+            fi
+            sleep 5
+          done
+          echo "API 5 dakikada açılmadı"; docker compose ps; exit 1
+
+      - name: Smoke testi
+        run: docker compose exec -T rag python scripts/smoke_test.py
+
+      - name: Hata olursa loglar
+        if: failure()
+        run: |
+          docker compose ps
+          for s in api rag web db mailpit; do
+            echo "::group::$s"; docker compose logs --tail 150 $s; echo "::endgroup::"
+          done
+
+      - name: Kapat
+        if: always()
+        run: docker compose down -v
