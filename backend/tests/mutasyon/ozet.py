@@ -11,9 +11,9 @@ TESPIT = {"Killed", "Timeout"}
 KACAN = {"Survived", "NoCoverage"}
 
 
-def main(paths: list[str]) -> None:
+def main(paths: list[str], tum: bool = False) -> None:
     satirlar = []
-    toplam_t = toplam_k = 0
+    toplam_t = toplam_k = toplam_nc = 0
     kacanlar = []
     for p in paths:
         with open(p, encoding="utf-8") as f:
@@ -22,13 +22,14 @@ def main(paths: list[str]) -> None:
             ms = dosya.get("mutants", [])
             t = sum(1 for m in ms if m.get("status") in TESPIT)
             k = sum(1 for m in ms if m.get("status") in KACAN)
+            toplam_nc += sum(1 for m in ms if m.get("status") == "NoCoverage")
             if t + k == 0:
                 continue
             toplam_t += t
             toplam_k += k
             satirlar.append((os.path.basename(yol), t, k, 100 * t / (t + k)))
             for m in ms:
-                if m.get("status") == "Survived" and len(kacanlar) < 15:
+                if m.get("status") == "Survived" and (tum or len(kacanlar) < 15):
                     loc = m.get("location", {}).get("start", {})
                     kacanlar.append(
                         f"{os.path.basename(yol)}:{loc.get('line')} — {m.get('mutatorName')}: `{(m.get('replacement') or '')[:60]}`"
@@ -51,4 +52,5 @@ def main(paths: list[str]) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    args = [a for a in sys.argv[1:] if a != "--tum"]
+    main(args, tum="--tum" in sys.argv)

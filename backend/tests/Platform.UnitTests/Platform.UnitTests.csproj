@@ -14,5 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Platform.Api\Platform.Api.csproj" />
+    <!-- Mutasyon testi (Stryker) hedef projeye doğrudan referans ister -->
+    <ProjectReference Include="..\..\src\Platform.Infrastructure\Platform.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

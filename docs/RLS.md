@@ -50,10 +50,10 @@ Bu uç, aynı sayımı üç farklı yoldan yapar ve sonuçları yan yana göster
 ```json
 {
   "ok": true,
-  "message": "Filtresiz ham SQL bile yalnızca bu firmanın 41 talebini görüyor; 37 tablo veritabanı düzeyinde korunuyor.",
+  "message": "Filtresiz ham SQL bile yalnızca bu firmanın 265 talebini görüyor; 30 tablo veritabanı düzeyinde korunuyor.",
   "dbRole": "esenn_app",
-  "tickets": { "appFilter": 41, "filterDisabled": 41, "rawSql": 41, "tenantsVisible": 1 },
-  "protectedTables": 37,
+  "tickets": { "appFilter": 265, "filterDisabled": 265, "rawSql": 265, "tenantsVisible": 1 },
+  "protectedTables": 30,
   "unprotectedTables": []
 }
 ```
