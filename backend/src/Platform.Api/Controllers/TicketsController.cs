@@ -5,7 +5,8 @@ using Platform.Infrastructure;
 
 namespace Platform.Api.Controllers;
 
-public record CreateTicketRequest(string Title, string? Description, string? Category, string? Priority, Guid? IncidentId = null, Guid[]? MentionedUserIds = null);
+public record CreateTicketRequest(string Title, string? Description, string? Category, string? Priority, Guid? IncidentId = null, Guid[]? MentionedUserIds = null,
+    Guid? RequestTypeId = null, Dictionary<string, string?>? Fields = null);
 public record TicketStatusRequest(string Status, string? ResolutionNote);
 public record CsatRequest(int Rating, string? Comment);
 public record MergeRequest(Guid TargetId);
@@ -15,14 +16,17 @@ public record ConvertTicketRequest(string ProjectKey, string? Type, Guid? Assign
 [Route("api/tickets")]
 public class TicketsController : ApiControllerBase
 {
-    public TicketsController(AppDbContext db) : base(db) { }
+    private readonly IEmailSender _mail;
+    private readonly IConfiguration _cfg;
+
+    public TicketsController(AppDbContext db, IEmailSender mail, IConfiguration cfg) : base(db) { _mail = mail; _cfg = cfg; }
 
     private static object ToDto(Ticket t, Dictionary<Guid, string> names, Dictionary<Guid, string>? itemKeys = null) => new
     {
         t.Id, t.Title, t.Description, t.Category, t.Priority, t.Status, t.ResolutionNote, t.CreatedAt,
         t.ReporterId, reporterName = names.GetValueOrDefault(t.ReporterId),
         t.AssigneeId, assigneeName = t.AssigneeId is Guid a ? names.GetValueOrDefault(a) : null,
-        t.WorkItemId, t.IncidentId, t.ResolvedAt, t.MergedIntoId, t.WaitingSince,
+        t.WorkItemId, t.IncidentId, t.ResolvedAt, t.MergedIntoId, t.WaitingSince, t.RequestTypeId, t.ApprovalStatus,
         watchers = t.Watchers.Select(w => new { id = w, name = names.GetValueOrDefault(w) }),
         workItemKey = t.WorkItemId is Guid wid && itemKeys is not null ? itemKeys.GetValueOrDefault(wid) : null,
         sla = Sla.Dto(t, DateTime.UtcNow),
@@ -41,6 +45,26 @@ public class TicketsController : ApiControllerBase
         };
         t.TenantId = Db.CurrentTenantId!.Value;
 
+        // Talep türü: form cevapları doğrulanır, açıklamaya okunur özet olarak eklenir (destek ekibi ve yapay zekâ da görür)
+        RequestType? type = null;
+        List<ApprovalStepDef> steps = new();
+        var formSummary = "";
+        if (req.RequestTypeId is Guid rtId)
+        {
+            type = await Db.RequestTypes.FirstOrDefaultAsync(r => r.Id == rtId && r.Active);
+            if (type is null) return BadRequest(new { message = "Talep türü bulunamadı." });
+            var names0 = await UserNamesAsync();
+            var (errors, values, summary) = RequestForms.ValidateAnswers(RequestForms.ParseFields(type.FormSchema), req.Fields, id => names0.GetValueOrDefault(id));
+            if (errors.Count > 0) return BadRequest(new { message = string.Join(" ", errors), errors });
+            formSummary = Clean(summary);
+            t.RequestTypeId = type.Id;
+            t.FormData = RequestForms.ToJson(values.ToDictionary(kv => kv.Key, kv => Clean(kv.Value)));
+            if (formSummary.Length > 0) t.Description = string.IsNullOrWhiteSpace(t.Description) ? formSummary : $"{t.Description}\n\n{formSummary}";
+            if (req.Category is null) t.Category = type.Category;
+            if (req.Priority is null) t.Priority = type.Priority;
+            steps = RequestForms.ParseSteps(type.ApprovalSteps);
+        }
+
         // "Ben de etkileniyorum": bilinen bir olaya katıl
         if (req.IncidentId is Guid incId)
         {
@@ -56,10 +80,14 @@ public class TicketsController : ApiControllerBase
 
         // Otomasyon kuralları, SLA hedefleri, bildirimler ve olası büyük olay uyarısı (e-postayla gelenlerle ortak)
         var myEmail = await Db.Users.Where(u => u.Id == Me).Select(u => u.Email).FirstOrDefaultAsync();
-        await TicketIntake.CreateAsync(Db, t, Me, myEmail);
+        await TicketIntake.CreateAsync(Db, t, Me, myEmail, awaitingApproval: steps.Count > 0 && t.IncidentId is null);
+        var approvalMails = steps.Count > 0 && t.IncidentId is null
+            ? await Approvals.StartAsync(Db, _cfg, t, type!, steps, formSummary)
+            : new List<Approvals.Mail>();
         var names = await UserNamesAsync();
         await People.ApplyMentionsAsync(Db, t, Me, t.Description, req.MentionedUserIds, false, names.GetValueOrDefault(Me) ?? "Bir çalışan");
         await Db.SaveChangesAsync();
+        foreach (var m in approvalMails) await _mail.SendAsync(m.To, m.Subject, m.Html);
         return Ok(ToDto(t, names));
     }
 
@@ -166,6 +194,9 @@ public class TicketsController : ApiControllerBase
         if (t is null) return NotFound();
         if (t.AssigneeId != Me && !IsSupport) return Forbidden("Durumu sadece destek ekibi değiştirebilir.");
         if (!TicketStatus.All.Contains(req.Status)) return BadRequest(new { message = "Geçersiz durum." });
+        // Onay bekleyen talep onay akışını atlayarak kuyruğa alınamaz; sadece kapatılabilir (iptal)
+        if (t.Status == TicketStatus.PendingApproval && req.Status != TicketStatus.Closed)
+            return Conflict(new { message = "Bu talep yönetici onayı bekliyor. Onaylanınca destek kuyruğuna düşer." });
 
         if (t.Status != req.Status)
             Events.Notify(Db, t.TenantId, t.ReporterId, Me, "Ticket durumunuz güncellendi",

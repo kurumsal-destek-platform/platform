@@ -77,7 +77,8 @@ public static class TicketIntake
 {
     public static readonly Guid System = Guid.Empty;   // sistem notlarının yazarı (frontend "Sistem" gösterir)
 
-    public static async Task<List<Automation.Change>> CreateAsync(AppDbContext db, Ticket t, Guid actorId, string? senderEmail, CancellationToken ct = default)
+    // awaitingApproval: talep önce yönetici onayına gidecek; destek ekibine "yeni talep" bildirimi onaydan sonra gider (Approvals)
+    public static async Task<List<Automation.Change>> CreateAsync(AppDbContext db, Ticket t, Guid actorId, string? senderEmail, CancellationToken ct = default, bool awaitingApproval = false)
     {
         var tid = t.TenantId;
         var users = await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tid && u.IsActive)
@@ -115,7 +116,7 @@ public static class TicketIntake
             Events.Notify(db, tid, a, actorId, "Size yeni ticket atandı", t.Title, $"/tickets?open={t.Id}");
 
         // 4) Yöneticilere bildirim + olası büyük olay uyarısı (bilinen bir olaya bağlı değilse)
-        if (t.IncidentId is null)
+        if (t.IncidentId is null && !awaitingApproval)
         {
             foreach (var m in supportTeam.Where(id => id != actorId && id != t.AssigneeId))
                 Events.Notify(db, tid, m, actorId, $"Yeni ticket: {t.Category}", t.Title, $"/tickets?open={t.Id}");
