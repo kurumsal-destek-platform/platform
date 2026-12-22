@@ -37,6 +37,8 @@ public class AuditFilter : IAsyncActionFilter
         (new(@"^POST /api/auth/login/mfa$"), "Giriş: iki adımlı doğrulama"),
         (new(@"^POST /api/auth/logout$"), "Çıkış yaptı"),
         (new(@"^POST /api/request-types$"), "Yeni talep türü tanımladı"),
+        (new(@"^PUT /api/admin/sso$"), "Kurumsal giriş (Microsoft) ayarlarını değiştirdi"),
+        (new(@"^POST /api/admin/sso/test$"), "Kurumsal giriş bağlantısını test etti"),
         (new(@"^PUT /api/request-types/"), "Talep türünü düzenledi"),
         (new(@"^DELETE /api/request-types/"), "Talep türünü kapattı"),
         (new(@"^POST /api/tickets/[^/]+/approvals/[^/]+/decide$"), "Onay kararı verdi"),

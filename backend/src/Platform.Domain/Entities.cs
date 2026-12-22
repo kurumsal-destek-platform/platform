@@ -75,6 +75,7 @@ public class User : ITenantEntity
     public DateTime? LockoutEnd { get; set; }
     // İki adımlı doğrulama (TOTP). MfaSecret şifreli saklanır; kurulum bitene kadar MfaEnabled=false.
     public bool MfaEnabled { get; set; }
+    public string? SsoSubject { get; set; }   // kurumsal kimlik sağlayıcıdaki değişmez kimlik (Entra: oid)
     public string? MfaSecret { get; set; }
     public string[] MfaRecoveryCodes { get; set; } = Array.Empty<string>();   // tek kullanımlık kodların özetleri
     public long MfaLastStep { get; set; }                                     // aynı kod iki kez kullanılamasın
@@ -94,6 +95,23 @@ public static class TokenPurposes
 }
 
 // Şifre sıfırlama / davet / e-posta doğrulama bağlantıları. Token'ın kendisi değil, SHA-256 özeti saklanır.
+// Kurumsal giriş (Microsoft Entra ID ya da başka bir OpenID Connect sağlayıcı). Firma başına bir kayıt.
+public class SsoConfig : ITenantEntity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public bool Enabled { get; set; }
+    public string Provider { get; set; } = "entra";        // entra | oidc
+    public string Authority { get; set; } = "";            // https://login.microsoftonline.com/<dizin-id>/v2.0
+    public string ClientId { get; set; } = "";
+    public string? ClientSecret { get; set; }              // Data Protection ile şifreli
+    public string AllowedDomains { get; set; } = "";       // "anka.com,anka.com.tr" — bu alan adlarıyla girilebilir
+    public bool AutoProvision { get; set; } = true;        // ilk girişte hesap yoksa Çalışan olarak oluştur
+    public bool Required { get; set; }                     // açıksa şifreyle giriş kapalı (Admin'ler hariç: acil durum)
+    public string GroupRoleMap { get; set; } = "[]";       // [{group: "<grup-id>", role: "Agent"}]
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
 // Oturum (cihaz başına bir satır). Tarayıcıda httpOnly çerezde duran yenileme anahtarının sadece özeti tutulur;
 // her yenilemede anahtar değişir (rotation). Eski anahtar tekrar gelirse çalınmış sayılır ve oturum kapanır.
 public class UserSession

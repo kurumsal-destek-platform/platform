@@ -33,6 +33,7 @@ public class AppDbContext : DbContext
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<AuthToken> AuthTokens => Set<AuthToken>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<SsoConfig> SsoConfigs => Set<SsoConfig>();
     public DbSet<RequestType> RequestTypes => Set<RequestType>();
     public DbSet<TicketApproval> TicketApprovals => Set<TicketApproval>();
     public DbSet<Incident> Incidents => Set<Incident>();
@@ -88,6 +89,9 @@ public class AppDbContext : DbContext
         b.Entity<ActivityLog>().HasIndex(x => x.WorkItemId);
         b.Entity<Notification>().HasIndex(x => new { x.UserId, x.IsRead });
         b.Entity<RequestType>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<SsoConfig>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<SsoConfig>().HasIndex(x => x.TenantId).IsUnique();
+        b.Entity<User>().HasIndex(x => x.SsoSubject);
         b.Entity<TicketApproval>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<TicketApproval>().HasIndex(x => x.TicketId);
         b.Entity<TicketApproval>().HasIndex(x => new { x.ApproverId, x.Status });
