@@ -19,12 +19,18 @@ public class DashboardController : ApiControllerBase
         var names = await UserNamesAsync();
         var now = DateTime.UtcNow;
         var items = await Db.WorkItems.Where(w => w.Type != "Epic").ToListAsync();
-        var tickets = await Db.Tickets.ToListAsync();
+        // Talep özetleri veritabanında hesaplanır: 100.000 talepte bile tabloyu belleğe çekmez (docs/YUK-TESTI.md)
+        var byStatusRows = await Db.Tickets.GroupBy(t => t.Status).Select(g => new { g.Key, N = g.Count() }).ToListAsync();
+        var byStatusMap = byStatusRows.ToDictionary(x => x.Key, x => x.N);
+        var byCategory = await Db.Tickets.GroupBy(t => t.Category).Select(g => new { category = g.Key, count = g.Count() })
+            .OrderByDescending(x => x.count).ToListAsync();
+        var ticketTotal = byStatusRows.Sum(x => x.N);
+        var ticketOpen = ticketTotal - byStatusMap.GetValueOrDefault(TicketStatus.Resolved) - byStatusMap.GetValueOrDefault(TicketStatus.Closed);
         var feedback = await Db.KbFeedbacks.CountAsync(f => f.Solved);
-
-        var resolved = tickets.Where(t => t.ResolvedAt != null).ToList();
-        double? avgHours = resolved.Count == 0 ? null
-            : Math.Round(resolved.Average(t => (t.ResolvedAt!.Value - t.CreatedAt).TotalHours), 1);
+        var avgRaw = await Db.Database.SqlQueryRaw<double?>(
+            "SELECT AVG(EXTRACT(EPOCH FROM (\"ResolvedAt\" - \"CreatedAt\")) / 3600.0) AS \"Value\" FROM \"Tickets\" WHERE \"TenantId\" = {0} AND \"ResolvedAt\" IS NOT NULL",
+            Db.CurrentTenantId ?? Guid.Empty).FirstOrDefaultAsync();
+        double? avgHours = avgRaw is double a ? Math.Round(a, 1) : null;
 
         var projects = await Db.Projects.ToListAsync();
         var activeSprints = await Db.Sprints.Where(s => s.Status == SprintStatus.Active).ToListAsync();
@@ -44,19 +50,18 @@ public class DashboardController : ApiControllerBase
             },
             tickets = new
             {
-                total = tickets.Count,
-                open = tickets.Count(t => t.Status != TicketStatus.Resolved && t.Status != TicketStatus.Closed),
-                byStatus = TicketStatus.All.Select(s => new { status = s, count = tickets.Count(t => t.Status == s) }),
-                byCategory = tickets.GroupBy(t => t.Category).Select(g => new { category = g.Key, count = g.Count() })
-                    .OrderByDescending(x => x.count),
+                total = ticketTotal,
+                open = ticketOpen,
+                byStatus = TicketStatus.All.Select(s => new { status = s, count = byStatusMap.GetValueOrDefault(s) }),
+                byCategory,
                 avgResolutionHours = avgHours,
             },
             selfService = new
             {
                 solvedWithoutTicket = feedback,
-                ticketsCreated = tickets.Count,
+                ticketsCreated = ticketTotal,
                 // Kullanıcıların ne kadarı ticket açmadan sorununu çözdü
-                deflectionRate = feedback + tickets.Count == 0 ? 0 : Math.Round(100.0 * feedback / (feedback + tickets.Count), 1),
+                deflectionRate = feedback + ticketTotal == 0 ? 0 : Math.Round(100.0 * feedback / (feedback + ticketTotal), 1),
             },
             projects = projects.Select(p =>
             {

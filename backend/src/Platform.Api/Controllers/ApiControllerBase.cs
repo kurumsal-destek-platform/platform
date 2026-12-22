@@ -23,8 +23,11 @@ public abstract class ApiControllerBase : ControllerBase
     protected Task<ProjectMember?> MembershipAsync(Guid projectId) =>
         Db.ProjectMembers.FirstOrDefaultAsync(m => m.ProjectId == projectId && m.UserId == Me);
 
-    protected async Task<Dictionary<Guid, string>> UserNamesAsync() =>
-        await Db.Users.ToDictionaryAsync(u => u.Id, u => u.FullName);
+    // Firmadaki kişi adları (görüntüleme için): 10 sn önbellekte. Ad değişikliği en geç 10 sn içinde görünür.
+    // Dönen sözlük paylaşılır: değiştirilmemeli.
+    protected Task<Dictionary<Guid, string>> UserNamesAsync() =>
+        ShortCache.GetOrAddAsync($"names:{Db.CurrentTenantId}", TimeSpan.FromSeconds(10),
+            () => Db.Users.ToDictionaryAsync(u => u.Id, u => u.FullName));
 
     // KVKK kalkanı: kaydedilecek her serbest metin buradan geçer; maskelenenler istek sonunda denetim kaydına yazılır (AuditFilter)
     public PiiShield.Session Shield { get; } = new();

@@ -1,0 +1,16 @@
+# Yük testi için ek ayarlar: docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml …
+# Yalnızca yük testinde kullanılır; canlı kurulumda bu dosya yoktur.
+services:
+  api:
+    environment:
+      # Testte 3 oturum yüzlerce sanal kullanıcıyı taşır; kullanıcı başı dakikalık sınır testte kaldırılır
+      RateLimit__PerUserPerMinute: "1000000"
+      Logging__LogLevel__Default: Warning
+      Logging__LogLevel__Microsoft.AspNetCore.Authentication: Warning
+  k6:
+    image: grafana/k6:0.54.0
+    profiles: ["loadtest"]
+    depends_on: [web]
+    volumes:
+      - ./loadtest:/lt
+    user: "0"

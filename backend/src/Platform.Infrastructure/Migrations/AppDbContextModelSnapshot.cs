@@ -1210,6 +1210,10 @@ namespace Platform.Infrastructure.Migrations
 
                     b.HasIndex("ReporterId");
 
+                    b.HasIndex("Watchers");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Watchers"), "gin");
+
                     b.HasIndex("TenantId", "CreatedAt");
 
                     b.HasIndex("TenantId", "Status");

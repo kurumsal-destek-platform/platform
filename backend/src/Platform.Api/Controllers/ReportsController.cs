@@ -23,8 +23,11 @@ public class ReportsController : ApiControllerBase
     {
         if (!IsManagerOrAdmin) return Forbidden("Raporları sadece yöneticiler görebilir.");
         var (start, end) = Reports.Range(from, to);
-        var r = await Reports.BuildAsync(Db, kind, new ReportFilter(start, end, department, category, priority, assigneeId));
-        if (r is null) return NotFound(new { message = "Böyle bir rapor yok." });
+        if (!Reports.Kinds.Any(k => k.Key == kind)) return NotFound(new { message = "Böyle bir rapor yok." });
+        // Rapor 60 sn önbellekte: aynı raporu açan yöneticiler veritabanını tekrar tekrar taramasın
+        var filter = new ReportFilter(start, end, department, category, priority, assigneeId);
+        var r = await ShortCache.GetOrAddAsync($"report:{Db.CurrentTenantId}:{kind}:{filter}", TimeSpan.FromSeconds(60),
+            async () => (await Reports.BuildAsync(Db, kind, filter))!);
 
         if (string.Equals(format, "xlsx", StringComparison.OrdinalIgnoreCase))
         {

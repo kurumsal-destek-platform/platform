@@ -96,6 +96,9 @@ public class AuditFilter : IAsyncActionFilter
         var http = ctx.HttpContext;
         var method = http.Request.Method;
         var path = http.Request.Path.Value ?? "";
+        // Kişi bilgisi değiştiren başarılı istekten sonra ad önbelleği hemen yenilensin (ShortCache)
+        if (!HttpMethods.IsGet(method) && (path.StartsWith("/api/users") || path.StartsWith("/api/privacy") || path.StartsWith("/api/auth")))
+            ShortCache.Invalidate($"names:{_db.CurrentTenantId}");
         if ((HttpMethods.IsGet(method) && !path.StartsWith("/api/privacy/") && !path.StartsWith("/api/reports/")) || Skip.IsMatch(path)) return;   // veri dışa aktarma ve raporlar (GET) da kayda girer
         try
         {
