@@ -5,12 +5,14 @@ namespace Platform.UnitTests;
 
 public class SlaRiskTests
 {
-    private static readonly Lazy<SlaRisk.Result> Sim = new(() => SlaRisk.Train(SlaRiskSim.Generate(12_000, seed: 7))!);
+    // Her test modeli yeniden eğitir (önbellek yok): mutasyon testinde her mutasyon kendi modelini üretmeli
+    private static SlaRisk.Result Train() => SlaRisk.Train(SlaRiskSim.Generate(12_000, seed: 7))!;
 
     [Fact]
     public void Model_learns_from_simulated_history()
     {
-        var m = Sim.Value.Metrics;
+        var sim = Train();
+        var m = sim.Metrics;
         // Üst sınır: benzetimin gerçek olasılıklarıyla elde edilecek AUC (aynı test dönemi). Model buna yakın olmalı.
         var truth = SlaRiskSim.GenerateWithTruth(12_000, seed: 7).OrderBy(x => x.Row.CreatedAt).Skip(9600).ToList();
         var oracle = SlaRisk.Auc(truth.Select(x => x.TrueProbability).ToArray(), truth.Select(x => x.Row.Breached ? 1.0 : 0).ToArray());
@@ -25,7 +27,8 @@ public class SlaRiskTests
     [Fact]
     public void Learned_directions_match_the_known_causes()
     {
-        double W(string f) => Sim.Value.Importances.Single(i => i.Feature == f).Weight;
+        var sim = Train();
+        double W(string f) => sim.Importances.Single(i => i.Feature == f).Weight;
         Assert.True(W("hafta_sonu") > 0);
         Assert.True(W("mesai_disi") > 0);
         Assert.True(W("kuyruk") > 0);
@@ -36,7 +39,8 @@ public class SlaRiskTests
     [Fact]
     public void Risky_ticket_scores_higher_than_easy_ticket()
     {
-        var model = Sim.Value.Model;
+        var sim = Train();
+        var model = sim.Model;
         var saturday = new DateTime(2026, 12, 19, 20, 0, 0, DateTimeKind.Utc);   // cumartesi 23:00 (TR)
         var tuesday = new DateTime(2026, 12, 15, 8, 0, 0, DateTimeKind.Utc);     // salı 11:00 (TR)
         var risky = model.Predict(new SlaRisk.Row(saturday, "Critical", "ERP", "Muhasebe", 900, 60, false));
@@ -86,7 +90,8 @@ public class SlaRiskTests
     [Fact]
     public void Model_survives_serialization()
     {
-        var m = Sim.Value.Model;
+        var sim = Train();
+        var m = sim.Model;
         var copy = System.Text.Json.JsonSerializer.Deserialize<SlaRisk.Model>(System.Text.Json.JsonSerializer.Serialize(m))!;
         var row = new SlaRisk.Row(DateTime.UtcNow, "High", "Donanım", "Satış", 300, 20, false);
         Assert.Equal(m.Predict(row), copy.Predict(row), 10);

@@ -131,7 +131,7 @@ public class MutationGuidedTests
     [InlineData(401, "401")] [InlineData(403, "403")] [InlineData(404, "404")] [InlineData(429, "429")] [InlineData(500, "5xx")] [InlineData(503, "5xx")]
     public async Task Status_classes_keep_security_relevant_codes_separate(int status, string cls)
     {
-        var route = $"/api/sinif-{status}";
+        var route = $"/api/sinif-{status}-{Guid.NewGuid():N}";
         Metrics.RecordRequest("GET", route, status, 0.01);
         var text = await Metrics.RenderAsync(new ServiceCollection().BuildServiceProvider(), CancellationToken.None);
         Assert.Contains($"esenn_http_requests_total{{method=\"GET\",route=\"{route}\",status=\"{cls}\"}} 1", text);
@@ -149,12 +149,13 @@ public class MutationGuidedTests
     [Fact]
     public async Task Histogram_sum_and_boundary_bucket_are_exact()
     {
-        Metrics.RecordRequest("GET", "/api/test-sinir", 200, 0.005);   // tam sınır: 0.005 kovasına girer (le = "küçük ya da eşit")
-        Metrics.RecordRequest("GET", "/api/test-sinir", 200, 0.0051);
+        var sinir = $"/api/test-sinir-{Guid.NewGuid():N}";
+        Metrics.RecordRequest("GET", sinir, 200, 0.005);   // tam sınır: 0.005 kovasına girer (le = "küçük ya da eşit")
+        Metrics.RecordRequest("GET", sinir, 200, 0.0051);
         var text = await Metrics.RenderAsync(new ServiceCollection().BuildServiceProvider(), CancellationToken.None);
-        Assert.Contains("esenn_http_request_duration_seconds_bucket{route=\"/api/test-sinir\",le=\"0.005\"} 1", text);
-        Assert.Contains("esenn_http_request_duration_seconds_bucket{route=\"/api/test-sinir\",le=\"0.01\"} 2", text);
-        Assert.Contains("esenn_http_request_duration_seconds_sum{route=\"/api/test-sinir\"} 0.0101", text);
+        Assert.Contains($"esenn_http_request_duration_seconds_bucket{{route=\"{sinir}\",le=\"0.005\"}} 1", text);
+        Assert.Contains($"esenn_http_request_duration_seconds_bucket{{route=\"{sinir}\",le=\"0.01\"}} 2", text);
+        Assert.Contains($"esenn_http_request_duration_seconds_sum{{route=\"{sinir}\"}} 0.0101", text);
     }
 
     // ---- Kısa önbellek: sadece önekle eşleşenler silinir
@@ -328,7 +329,7 @@ public class AuditChainReportTests
     [InlineData(299, "2xx")] [InlineData(300, "3xx")] [InlineData(399, "3xx")] [InlineData(499, "4xx")]
     public async Task Status_class_boundaries(int status, string cls)
     {
-        var route = $"/api/sinir-{status}";
+        var route = $"/api/sinir-{status}-{Guid.NewGuid():N}";
         Platform.Api.Metrics.RecordRequest("GET", route, status, 0.01);
         var text = await Platform.Api.Metrics.RenderAsync(new ServiceCollection().BuildServiceProvider(), CancellationToken.None);
         Assert.Contains($"route=\"{route}\",status=\"{cls}\"}} 1", text);
