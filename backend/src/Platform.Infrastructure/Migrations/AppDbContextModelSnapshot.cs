@@ -123,6 +123,8 @@ namespace Platform.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId");
+
                     b.ToTable("Articles");
                 });
 
@@ -193,6 +195,10 @@ namespace Platform.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TicketId");
+
+                    b.HasIndex("WorkItemId");
 
                     b.ToTable("Attachments");
                 });
@@ -742,6 +748,8 @@ namespace Platform.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("WorkItemId");
+
                     b.ToTable("Comments");
                 });
 
@@ -1052,6 +1060,12 @@ namespace Platform.Infrastructure.Migrations
                     b.Property<bool>("RequireMfa")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("AuditRetentionDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TicketRetentionDays")
+                        .HasColumnType("integer");
+
                     b.Property<string>("WorkDays")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1156,6 +1170,9 @@ namespace Platform.Infrastructure.Migrations
                     b.Property<Guid?>("RequestTypeId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("RedactedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("WaitingSince")
                         .HasColumnType("timestamp with time zone");
 
@@ -1166,6 +1183,14 @@ namespace Platform.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ProblemId");
+
+                    b.HasIndex("AssigneeId");
+
+                    b.HasIndex("ReporterId");
+
+                    b.HasIndex("TenantId", "CreatedAt");
+
+                    b.HasIndex("TenantId", "Status");
 
                     b.ToTable("Tickets");
                 });
@@ -1370,6 +1395,8 @@ namespace Platform.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "Key")
                         .IsUnique();
+
+                    b.HasIndex("ProjectId");
 
                     b.ToTable("WorkItems");
                 });

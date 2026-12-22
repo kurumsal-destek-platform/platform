@@ -61,6 +61,31 @@ public class PrivacyController : ApiControllerBase
         }, "firma-verisi");
     }
 
+    public record RetentionRequest(int AuditRetentionDays, int? TicketRetentionDays);
+
+    // Saklama politikası (Admin): denetim kaydı kaç gün tutulur, kapanmış talep içerikleri kaç gün sonra silinir
+    [HttpGet("retention")]
+    public async Task<IActionResult> GetRetention()
+    {
+        if (MyRole != Roles.Admin) return Forbidden("Saklama politikasını sadece Admin görebilir.");
+        var s = await Db.TenantSettings.FirstOrDefaultAsync();
+        return Ok(new { auditRetentionDays = s?.AuditRetentionDays ?? 730, ticketRetentionDays = s?.TicketRetentionDays, lastRunAt = RetentionService.LastRunAt });
+    }
+
+    [HttpPut("retention")]
+    public async Task<IActionResult> SetRetention(RetentionRequest req)
+    {
+        if (MyRole != Roles.Admin) return Forbidden("Saklama politikasını sadece Admin değiştirebilir.");
+        if (req.AuditRetentionDays is < 90 or > 3650) return BadRequest(new { message = "Denetim kaydı 90 gün ile 10 yıl arasında tutulabilir." });
+        if (req.TicketRetentionDays is int d && d is < 90 or > 3650) return BadRequest(new { message = "Talep saklama süresi 90 gün ile 10 yıl arasında olmalı (ya da boş: süresiz)." });
+        var s = await Db.TenantSettings.FirstOrDefaultAsync();
+        if (s is null) { s = new TenantSettings { TenantId = Db.CurrentTenantId!.Value }; Db.TenantSettings.Add(s); }
+        s.AuditRetentionDays = req.AuditRetentionDays;
+        s.TicketRetentionDays = req.TicketRetentionDays;
+        await Db.SaveChangesAsync();
+        return Ok(new { s.AuditRetentionDays, s.TicketRetentionDays });
+    }
+
     // KVKK kalkanı raporu (Yönetici/Admin): son N günde ne tür hassas veri yakalanıp maskelendi.
     // Kaynak denetim kaydıdır; değerlerin kendisi hiçbir yerde tutulmaz.
     [HttpGet("shield/report")]

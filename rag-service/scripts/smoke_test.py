@@ -830,6 +830,31 @@ def _():
     return OK, f"{len(cl)} öneri · ilk: {first} · {p.json()['key']} açıldı → bilinen hata → çözüldü"
 
 
+@check("Doğal dille sorgu (\"geçen ay ... kategoriye göre\")")
+def _():
+    r = c.post(f"{API}/api/ask-data", json={"question": "son 90 gün açık VPN talepleri kategoriye göre"}, headers=H(S["tok"]))
+    assert r.status_code == 200, f"HTTP {r.status_code}: {r.text[:100]}"
+    j = r.json()
+    assert j["understood"] and any("Kategori" in ch for ch in j["chips"]), f"anlaşılmadı: {j['chips']}"
+    assert j["filter"]["groupBy"] == "category", "gruplama yok"
+    etok, _ = login("selin@anka.com")
+    mine = c.post(f"{API}/api/ask-data", json={"question": "bu yıl açtığım talepler"}, headers=H(etok)).json()
+    assert all(t["reporterName"] == "Selin Arslan" for t in mine["tickets"]), "çalışan başkasının talebini gördü"
+    return OK, f"{j['mode']} · {', '.join(j['chips'])} · {j['total']} talep · çalışan sadece kendi taleplerini görüyor"
+
+
+@check("Hazır olma kontrolü + saklama politikası")
+def _():
+    ready = c.get(f"{API}/health/ready")
+    assert ready.status_code == 200, f"/health/ready HTTP {ready.status_code}"
+    atok, _ = login("admin@anka.com")
+    ret = c.get(f"{API}/api/privacy/retention", headers=H(atok))
+    assert ret.status_code == 200 and ret.json()["auditRetentionDays"] >= 90, f"saklama HTTP {ret.status_code}"
+    bad = c.put(f"{API}/api/privacy/retention", json={"auditRetentionDays": 5}, headers=H(atok))
+    assert bad.status_code == 400, "5 günlük denetim kaydı saklama kabul edildi"
+    return OK, f"veritabanı hazır · denetim kaydı {ret.json()['auditRetentionDays']} gün saklanıyor"
+
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

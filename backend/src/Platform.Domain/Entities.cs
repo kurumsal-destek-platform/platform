@@ -218,6 +218,7 @@ public class Ticket : ITenantEntity
     public Guid? RequestTypeId { get; set; } // talep türü (Arıza, Yeni donanım, Yazılım lisansı…)
     public string? FormData { get; set; }    // türün formundaki cevaplar (JSON: alan anahtarı → değer)
     public string? ApprovalStatus { get; set; } // null (onay gerekmez) | pending | approved | rejected
+    public DateTime? RedactedAt { get; set; }   // saklama süresi dolup içeriği silindiyse
     public Guid[] Watchers { get; set; } = Array.Empty<Guid>();  // ek takipçiler: görür ve bildirim alır
     public DateTime? WaitingSince { get; set; }  // "yanıt bekleniyor" durumuna geçiş anı (SLA durur)
 
@@ -359,6 +360,10 @@ public class TenantSettings : ITenantEntity
     public double MinutesPerTicket { get; set; } = 35;    // bir ticket'ın ortalama destek emeği
     public bool WeeklyDigest { get; set; } = true;        // pazartesi 09:00 yönetici özeti e-postası
     public bool RequireMfa { get; set; }                  // açıksa herkes iki adımlı doğrulama kurmadan çalışamaz
+    // Saklama politikası (KVKK: "amaç için gerekli süre kadar"). Denetim kaydı varsayılan 2 yıl;
+    // kapanmış talep içerikleri istenirse N gün sonra anonimleştirilir (sayılar ve raporlar kalır, metin ve ekler silinir).
+    public int AuditRetentionDays { get; set; } = 730;
+    public int? TicketRetentionDays { get; set; }
     public DateTime? LastDigestAt { get; set; }           // son gönderim (aynı hafta tekrar gitmesin)
 }
 
