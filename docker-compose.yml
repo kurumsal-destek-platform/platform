@@ -54,6 +54,15 @@ services:
       Mail__SupportAddress: ${SUPPORT_ADDRESS:-destek@platform.local}
       Mail__Inbound__MailpitUrl: ${MAILPIT_INBOX_URL-http://mailpit:8025/mail}
       Mail__Inbound__Secret: ${INBOUND_SECRET:-}
+      # Gerçek posta kutusu (Gmail, Outlook/Exchange Online, şirket sunucusu). IMAP_HOST boşsa Mailpit kullanılır.
+      Mail__Inbound__Imap__Host: ${IMAP_HOST:-}
+      Mail__Inbound__Imap__Port: ${IMAP_PORT:-993}
+      Mail__Inbound__Imap__User: ${IMAP_USER:-}
+      Mail__Inbound__Imap__Password: ${IMAP_PASSWORD:-}
+      Mail__Inbound__Imap__Folder: ${IMAP_FOLDER:-INBOX}
+      Mail__Inbound__Imap__PollSeconds: ${IMAP_POLL_SECONDS:-60}
+      # true: SPF/DKIM/DMARC sonucu olmayan e-posta talep açmaz (gerçek posta kutusunda önerilir)
+      Mail__Inbound__RequireAuthentication: ${MAIL_REQUIRE_AUTH:-false}
       
       # Makale taslaklarını yazan yerel yapay zekâ (bilgisayardaki Ollama). Kapalıysa şablon kullanılır.
       Ollama__Url: http://host.docker.internal:11434
