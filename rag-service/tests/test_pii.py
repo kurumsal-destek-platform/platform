@@ -1,5 +1,6 @@
 """KVKK veri kalkanı: hassas veri modele, indekse ve cevaba gitmez."""
 
+from conftest import ANKA
 import pii
 from retrieval import chunk_article
 from tickets import ticket_text
@@ -35,6 +36,6 @@ def test_talep_embedding_metni():
 
 
 def test_asistan_soruyu_maskeler(rag):
-    r = rag.post("/ask", json={"tenant_id": "anka", "question": "VPN bağlanmıyor şifre: Gizli123"})
+    r = rag.post("/ask", json={"tenant_id": ANKA, "question": "VPN bağlanmıyor şifre: Gizli123"})
     assert r.status_code == 200
     assert "Gizli123" not in r.text

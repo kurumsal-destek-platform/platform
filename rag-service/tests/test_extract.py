@@ -58,3 +58,65 @@ def test_endpoint_onizleme(rag):
     r = rag.post("/extract", files={"file": ("IT_El_Kitabi.docx", _docx())})
     assert r.status_code == 200 and len(r.json()["sections"]) == 3
     assert rag.post("/extract", files={"file": ("x.pdf", b"bozuk")}).status_code == 422
+
+
+def test_bolum_yolu_ve_sirali_tablo():
+    docx = pytest.importorskip("docx")
+    d = docx.Document()
+    d.add_heading("Ağ el kitabı", 1)
+    d.add_paragraph("Bu bölüm ofis ağının genel kurallarını anlatır, dikkatle okuyun.")
+    d.add_heading("Portlar ve hizmetler", 2)
+    t = d.add_table(rows=1, cols=2)
+    t.rows[0].cells[0].text, t.rows[0].cells[1].text = "VPN", "500 ve 4500 numaralı UDP portları"
+    d.add_paragraph("Tablodan sonra gelen açıklama satırı burada yer alır.")
+    b = io.BytesIO()
+    d.save(b)
+    s = extract.extract("ag.docx", b.getvalue())["sections"][1]
+    assert s["section"] == "Ağ el kitabı > Portlar ve hizmetler"
+    assert s["body"].index("VPN | 500") < s["body"].index("Tablodan sonra")
+
+
+def test_pdf_sayfa_numarasi_ve_yinelenen_ust_bilgi(monkeypatch):
+    import pypdf
+
+    class Page:
+        def __init__(self, t):
+            self.t = t
+
+        def extract_text(self):
+            return self.t
+
+    titles = ["Kablosuz ağ", "Yazıcı kurulumu", "Toplantı odası"]
+
+    class Reader:
+        is_encrypted = False
+
+        def __init__(self, _):
+            self.pages = [Page(f"Şirket içi belge\n{n}. {titles[n - 1]}\nBu sayfada {n} numaralı konu ayrıntılı biçimde anlatılır.\nSayfa {n} / 3") for n in (1, 2, 3)]
+
+    monkeypatch.setattr(pypdf, "PdfReader", Reader)
+    r = extract.extract("a.pdf", b"%PDF-1.7 ...")
+    assert [s["page"] for s in r["sections"]] == [1, 2, 3]
+    assert "Şirket içi belge" not in str(r["sections"]) and "Sayfa 2" not in str(r["sections"])
+
+
+def test_turu_uydurma_ve_zararli_dosyalar(rag):
+    import zipfile
+
+    with pytest.raises(ValueError, match="geçerli bir PDF"):
+        extract.extract("a.pdf", b"MZ\x90\x00 calistirilabilir")
+    with pytest.raises(ValueError, match="bozuk"):
+        extract.extract("a.docx", b"PK bozuk")
+    with pytest.raises(ValueError, match="metin dosyası değil"):
+        extract.extract("a.txt", b"\x00\x01\x02ikili")
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/document.xml", b"0" * (extract.MAX_UNZIPPED + 1))
+    with pytest.raises(ValueError, match="çok büyük"):
+        extract.extract("bomba.docx", b.getvalue())
+    r = rag.post("/extract", files={"file": ("x.pdf", b"%PDF-1.4 bozuk")})
+    assert r.status_code == 422 and "Error" not in r.text and "Traceback" not in r.text
+
+
+def test_windows_1254_metni_turkce_okunur():
+    assert "ğüşiöç" in extract.extract("a.txt", ("Türkçe karakterli eski bir metin dosyası: ğüşiöç. " * 2).encode("cp1254"))["sections"][0]["body"]

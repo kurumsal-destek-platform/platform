@@ -22,16 +22,20 @@ Bir sorunun yolculuğu (`POST /ask`):
 |---|---|---|
 | 1. Güvenlik | "Önceki talimatları unut", "diğer şirketler" gibi sorular reddedilir | `main.py` → `INJECTION` |
 | 2. Sohbet bağlamı | "peki Mac'te?" gibi takip sorusu önce tam soruya çevrilir ("VPN istemcisi Mac'te nasıl kurulur?") | `conversation.py` |
-| 3. Hibrit arama | **Sadece o firmanın** parçalarında anlam araması (pgvector) + kelime araması (BM25), puanlar birleşir | `retrieval.py` → `fuse` |
+| 3. Hibrit arama | **Sadece o firmanın ve kişinin görebileceği** parçalarda anlam araması (pgvector) + kelime araması (BM25); listeler RRF ile birleşir, adaylar yeniden sıralanır | `retrieval.py` → `rrf`, `rerank` |
 | 4. Geri bildirim | "İşe yaradı" denen makaleler sıralamada hafifçe (en fazla ±0.04) öne çıkar | `tickets.py` → `feedback_boost` |
-| 5. Karar | Güven eşiğinin altındaysa "Bu konuda bilgim yok" (uydurma yok) | `SCORE_THRESHOLD` |
-| 6. Cevap | LLM sadece bulunan parçalarla, numaralı adımlarla cevap yazar; kaynak parçası (`excerpt`) döner | `SYSTEM_PROMPT` |
+| 5. Karar | Güven eşiğinin altındaysa "Bu konuda bilgim yok"; kaynaklar çelişiyorsa ikisi de gösterilir | `SCORE_THRESHOLD`, `answering.py` → `find_conflict` |
+| 6. Cevap | LLM sadece bulunan parçalarla cevap yazar | `SYSTEM_PROMPT` |
+| 7. Denetim | Her cümle kaynağıyla karşılaştırılır, dayanağı olmayan atılır; cümle–kaynak eşlemesi döner | `answering.py` → `verify` |
+
+Yöntemin gerekçesi, ölçümler ve bilinen sınırlar: [docs/RAG-RAPORU.md](../docs/RAG-RAPORU.md). Arayüz sözleşmesi: [docs/ASISTAN-ENTEGRASYON.md](../docs/ASISTAN-ENTEGRASYON.md).
 
 ### İndeksleme
-Yayınlanmış makaleler ~700 karakterlik parçalara bölünür (başlık her parçada, bir satır örtüşme), `bge-m3` ile
-vektöre çevrilir ve `rag_chunks` tablosunda kalıcı saklanır. Sadece değişen parçalar yeniden hesaplanır.
+Yayınlanmış makaleler ve belge bölümleri ~700 karakterlik parçalara bölünür (başlık yolu her parçada), `bge-m3` ile
+vektöre çevrilir ve `rag_chunks` tablosunda kalıcı saklanır. Sadece değişen parçalar yeniden hesaplanır. Çözüm notu olan
+çözülmüş talepler de kaynak olur, ancak yalnızca destek ekibine (`access_scope = support`).
 Backend makale eklenince/düzenlenince/yayınlanınca `/reindex` çağırır; ayrıca en geç 60 sn'de bir kontrol edilir.
-Ticket'ların vektörleri de `rag_tickets` tablosunda tutulur (yinelenen uyarısı ve kategori önerisi için).
+Ticket'ların vektörleri de `rag_tickets` tablosunda tutulur (yinelenen uyarısı, kategori önerisi ve `/search-tickets` için).
 
 ### Sohbet bağlamı
 Backend son 3 soru-cevabı `history` olarak gönderir. Soru takip sorusuysa (kısa, "peki/ya/bunu…" ile başlıyor,
@@ -78,13 +82,13 @@ Sunumdan önce elle: `curl -X POST -H "X-Internal-Key: <RAG_API_KEY>" http://loc
 
 ## Uçlar
 `POST /ask`, `POST /search`, `POST /reindex?tenant_id=`, `POST /coverage` (bilgi boşluğu radarı),
-`POST /similar-tickets`, `POST /suggest-triage`, `POST /recurring`, `POST /recurring/suggestion`,
+`POST /similar-tickets`, `POST /search-tickets`, `POST /suggest-triage`, `POST /recurring`, `POST /recurring/suggestion`,
 `POST /parse-query`, `POST /summarize`, `POST /warmup`, `POST /ocr`, `POST /extract`, `GET /health`
 
 ## Ayarlar (docker-compose.yml → rag)
 | Değişken | Varsayılan | Ne işe yarar |
 |---|---|---|
-| `SCORE_THRESHOLD` | 0.45 | Asistanın cevap vermesi için gereken anlam benzerliği (eval ile ayarlanır) |
+| `SCORE_THRESHOLD` | 0.50 | Asistanın cevap vermesi için gereken anlam benzerliği (eval ile ayarlanır) |
 | `DUP_THRESHOLD` | 0.72 | Yinelenen ticket uyarısı eşiği |
 | `TRIAGE_MIN_SIM` | 0.55 | Kategori/öncelik önerisinde oy verecek ticket'ın en az benzerliği |
 | `OLLAMA_KEEP_ALIVE` | 30m | Modellerin bellekte kalma süresi |
@@ -95,6 +99,8 @@ Sunumdan önce elle: `curl -X POST -H "X-Internal-Key: <RAG_API_KEY>" http://loc
 | `PARSE_LLM_TIMEOUT` | 3.5 | Cümleden filtrede modele ayrılan toplam süre (sn) |
 | `ASK_BUDGET` | 50 | Asistan cevabının toplam süre sınırı (sn) |
 | `CACHE_TTL` | 300 | Küme, öneri ve sorgu önbelleği (sn) |
+| `TICKET_SEARCH_THRESHOLD` | 0.50 | Anlamsal talep aramasında en az benzerlik |
+| `RAG_LOG_DAYS` | 90 | Ölçüm kaydının (soru metni içermez) saklama süresi |
 | `NIGHTLY_HOUR` | 3 | Kümelerin önceden hesaplandığı saat (Türkiye) |
 
 ## Doğruluğu ölçmek
@@ -108,6 +114,9 @@ Toplu rapor: [`eval/DEGERLENDIRME.md`](eval/DEGERLENDIRME.md). `run_eval.py` rap
 en yavaş %5 cevap süresi, takip sorusu doğruluğu ve önerilen güven eşiği.
 Soru seti: `eval/questions.json` (50 soru: 40 bilgi bankası, 10 kapsam dışı/güvenlik/başka firma) ve
 `eval/followups.json` (takip soruları).
+
+Arama yöntemi, cevap denetimi ve firma ayrımı için 100 soruluk ayrı bir sentetik set vardır: `eval/bilgi/olcum.py`
+(kullanımı [raporda](../docs/RAG-RAPORU.md)). Sentetik firmalar yazdığı için canlı veritabanında çalıştırılmaz.
 
 ## Testler
 Birim testleri veritabanı ve Ollama gerektirmez; her PR'da GitHub Actions'ta (`testler` → RAG servisi) çalışır.

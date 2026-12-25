@@ -8,9 +8,10 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 TEST_KEY = "test-anahtari"
+ANKA, MAVI = "a0000000-0000-4000-8000-000000000001", "b0000000-0000-4000-8000-000000000002"
 
 ARTICLES = {
-    "anka": [
+    ANKA: [
         (
             "VPN bağlanmıyor",
             "1) İnternet bağlantınızı kontrol edin.\n2) Anka Connect'i kapatıp açın.\n3) Sunucu adresi vpn.anka.com.tr olmalı.\n4) Hâlâ bağlanmıyorsa ticket açın.",
@@ -28,7 +29,7 @@ ARTICLES = {
             "Kimlik Bilgileri Yöneticisi'nden MicrosoftOffice ile başlayan kayıtları silin ve Outlook'a yeniden giriş yapın.",
         ),
     ],
-    "mavi": [
+    MAVI: [
         (
             "GitLab erişimi",
             "GitLab hesabınız ilk gün açılır. gitlab.mavi.dev adresinden şirket hesabınızla girin.",
@@ -63,13 +64,19 @@ def rag(monkeypatch):
         return {"chunks": len(meta)}
 
     monkeypatch.setattr(main, "sync_tenant", fake_sync)
-    monkeypatch.setattr(main, "vector_scores", lambda tid, q, limit=20: None)
+    monkeypatch.setattr(main, "vector_scores", lambda *a, **k: None)
     monkeypatch.setattr(main, "article_boosts", lambda tid: {})
 
     def no_llm(*a, **k):
         raise httpx.ConnectError("Ollama yok (test)")
 
+    def no_db(*a, **k):
+        raise main.psycopg.OperationalError("Veritabanı yok (test)")
+
+    monkeypatch.setattr(main, "db", no_db)
+    monkeypatch.setattr(main, "embed", no_llm)
     monkeypatch.setattr(main, "chat", no_llm)
+    main._answer_cache.clear()
     main._tenants.clear()
     monkeypatch.setattr(main, "INTERNAL_API_KEY", TEST_KEY)
     from fastapi.testclient import TestClient
