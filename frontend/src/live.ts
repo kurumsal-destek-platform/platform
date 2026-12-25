@@ -9,6 +9,7 @@ const MAP: [RegExp, string[]][] = [
   [/^\/api\/tickets/, ["myTickets", "allTickets", "quality", "savings", "assignSuggest", "incidentSuggestions", "knowledgeGaps", "dashboard"]],
   [/^\/api\/incidents/, ["incidents", "incidentSuggestions", "myTickets", "allTickets"]],
   [/^\/api\/(items|projects|sprints|links|filters|attachments)/, ["items", "myItems", "project", "projects", "sprints", "sprintRisk", "item", "links", "comments", "activity", "labels", "filters", "dashboard"]],
+  [/^\/api\/problems/, ["problems", "problemCandidates"]],
   [/^\/api\/kb/, ["articles", "knowledgeGaps", "savings"]],
   [/^\/api\/users/, ["users"]],
   [/^\/api\/insights/, ["knowledgeGaps", "articles"]],

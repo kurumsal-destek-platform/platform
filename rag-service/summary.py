@@ -76,6 +76,10 @@ def accept(
         return None
     if coverage(t, f"{source} {_COMMON}") < 0.95:
         return None
+    # Metinde olmayan zaman / neden ilişkisi kurulmasın ("SLA aşıldıktan sonra 12 talep geldi")
+    words = set(re.findall(r"\w+", tr_lower(t))) - set(re.findall(r"\w+", tr_lower(source)))
+    if words & {"sonra", "önce", "rağmen", "nedeniyle", "yüzünden", "dolayı", "çünkü", "sayesinde", "sonucunda"}:
+        return None
     # Süzgeçteki her değer (kişi, departman, tarih) özette de geçmeli; yoksa özet kapsamı yanlış anlatır
     if any(coverage(c.split(": ")[-1].split(" (")[0], f"{t} {_COMMON}") < 0.5 for c in chips):
         return None

@@ -876,6 +876,26 @@ def _():
     return OK, f"{', '.join(j['chips'])} · özet ({s['mode']}): {s['summary'][:60]}"
 
 
+@check("Yapay zekâ: öneri ve özet API üzerinden (yetki + firma ayrımı)")
+def _():
+    cl = c.get(f"{API}/api/problems/candidates", params={"days": 180}, headers=H(S["tok"]), timeout=60).json()
+    assert cl, "tekrarlayan sorun bulunamadı"
+    body = {"ticketIds": cl[0]["ticketIds"], "title": cl[0]["title"]}
+    r = c.post(f"{API}/api/problems/suggestion", json=body, headers=H(S["tok"]), timeout=90)
+    assert r.status_code == 200, f"öneri HTTP {r.status_code}: {r.text[:100]}"
+    s = r.json()
+    assert s["suggestion"] is None or s["suggestion"]["sources"], "kaynaksız öneri"
+    etok, _ = login("selin@anka.com")
+    assert c.post(f"{API}/api/problems/suggestion", json=body, headers=H(etok)).status_code == 403, "çalışan öneri alabildi"
+    mtok, _ = login("yonetici@mavi.com")
+    assert c.post(f"{API}/api/problems/suggestion", json=body, headers=H(mtok)).status_code == 400, "Mavi, Anka'nın taleplerine öneri aldı"
+    j = c.post(f"{API}/api/ask-data", json={"question": "bu yıl departmana göre talepler"}, headers=H(S["tok"])).json()
+    z = c.post(f"{API}/api/ask-data/summary", headers=H(S["tok"]), timeout=60, json={
+        "chips": j["chips"], "total": j["total"], "metric": "count", "groupBy": j["filter"]["groupBy"], "groups": j["groups"]})
+    assert z.status_code == 200 and str(j["total"]) in (z.json()["summary"] or ""), f"özet: {z.text[:120]}"
+    return OK, f"öneri: {s['mode']} · çalışan 403 · Mavi 400 · özet ({z.json()['mode']}): {z.json()['summary'][:60]}"
+
+
 @check("Hazır olma kontrolü + saklama politikası")
 def _():
     ready = c.get(f"{API}/health/ready")

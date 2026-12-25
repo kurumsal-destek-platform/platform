@@ -32,7 +32,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${APP_ENV:-Development}
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__Default: Host=db;Port=5432;Database=platform;Username=platform;Password=${DB_PASSWORD:-platform}
+      # Havuz sınırı: PostgreSQL en fazla 100 bağlantı kabul eder. API hepsini alırsa yedekleme ve yapay zekâ bağlanamaz (docs/YUK-TESTI.md)
+      ConnectionStrings__Default: Host=db;Port=5432;Database=platform;Username=platform;Password=${DB_PASSWORD:-platform};Maximum Pool Size=70
       # Demo şirketleri (Anka, Mavi) yüklensin mi? Gerçek kurulumda .env'de DEMO_DATA=false
       Seed__Demo: ${DEMO_DATA:-true}
       Logging__Json: ${LOG_JSON:-false}

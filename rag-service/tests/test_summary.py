@@ -40,3 +40,9 @@ def test_group_kind_is_not_mixed_up():
     assert "Departmana göre en çok: Satış (30 talep)" in s.template(*args)
     assert s.accept("Bu yıl 50 talep geldi. En çok talep Satış (30) ve Depo (20) departmanlarından.", *args)
     assert s.accept("Bu yıl 50 talep geldi. En çok talep Satış (30) ve Depo (20) kategorilerinde.", *args) is None
+
+
+def test_uydurma_iliski_reddedilir():
+    args = (["Tarih: Geçen ay", "SLA aşıldı", "Departman: Muhasebe"], 12, "count", None, [])
+    assert s.accept("Geçen ay SLA aşıldıktan sonra Muhasebe departmanından 12 talep geldi.", *args) is None
+    assert s.accept("Geçen ay Muhasebe departmanında SLA'yı aşan 12 talep var.", *args)

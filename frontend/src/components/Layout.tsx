@@ -14,6 +14,8 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import DashboardIcon from "@mui/icons-material/InsightsOutlined";
 import IncidentIcon from "@mui/icons-material/CampaignOutlined";
 import RadarIcon from "@mui/icons-material/Radar";
+import RepeatIcon from "@mui/icons-material/RepeatOutlined";
+import AskIcon from "@mui/icons-material/ManageSearch";
 import PeopleIcon from "@mui/icons-material/PeopleOutlined";
 import SpeedIcon from "@mui/icons-material/SpeedOutlined";
 import SettingsIcon from "@mui/icons-material/SettingsOutlined";
@@ -37,12 +39,14 @@ const work = (support: boolean): NavItem[] => [
   { to: "/tickets", label: support ? "Talepler" : "Taleplerim", icon: <SupportIcon /> },
   { to: "/kb", label: "Bilgi bankası", icon: <BookIcon /> },
   { to: "/assistant", label: "Soru sor", icon: <ChatIcon /> },
+  { to: "/ask-data", label: "Cümleyle arama", icon: <AskIcon /> },
   { to: "/projects", label: "Projeler", icon: <FolderIcon /> },
 ];
 // Destek uzmanı + yöneticiler
 const SUPPORT: NavItem[] = [
   { to: "/canned", label: "Hazır yanıtlar", icon: <QuickReplyIcon /> },
   { to: "/incidents", label: "Büyük olaylar", icon: <IncidentIcon /> },
+  { to: "/problems", label: "Tekrarlayan sorunlar", icon: <RepeatIcon /> },
   { to: "/insights/gaps", label: "Bilgi boşlukları", icon: <RadarIcon /> },
 ];
 // Sadece yönetici/admin

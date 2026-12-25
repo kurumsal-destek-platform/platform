@@ -222,6 +222,50 @@ export interface KnowledgeGapsResponse {
   stats: { totalQuestions: number; unanswered: number; answerRate: number };
   gaps: KnowledgeGap[];
 }
+export interface ProblemCandidate {
+  title: string; category: string; count: number; people: number; departments: string[]; first: string; last: string;
+  thisWeek: number; lastWeek: number; trend: "up" | "down" | "flat"; avgResolutionHours: number | null; resolutionNotes: string[];
+  mode: "semantic" | "keyword"; ticketIds: string[]; sample: ({ id: string; title: string; status: string } | null)[];
+}
+export interface ProblemSuggestion {
+  suggestion: { rootCause: string | null; workaround: string; sources: { type: "ticket" | "article"; id: string; title: string; count: number | null }[] } | null;
+  message: string | null; mode: "model" | "extract" | "none"; articleGap: { topic: string; ticketIds: string[] } | null;
+}
+export interface ProblemT {
+  id: string; key: string; title: string; description?: string | null; rootCause?: string | null; workaround?: string | null; resolution?: string | null;
+  status: "analysis" | "known_error" | "resolved" | "closed"; ticketCount: number; openTicketCount: number; people: number; articleId?: string | null;
+  tickets?: { id: string; title: string; status: string; createdAt: string; reporterName?: string }[] | null;
+}
+export interface AskDataResult {
+  understood: boolean; mode: "model" | "rules"; chips: string[]; ignored: string[]; total: number; value: number | null;
+  filter: { groupBy: string | null; metric: string };
+  groups: { key: string; count: number; value: number | null }[] | null;
+  tickets: { id: string; title: string; status: string; priority: string; category: string; createdAt: string; reporterName?: string }[];
+}
+export const METRIC_LABELS: Record<string, string> = { count: "Talep", avg_resolution_hours: "Ortalama çözüm süresi", csat: "Ortalama memnuniyet" };
+export function formatMetric(metric: string, v: number | null): string {
+  if (v == null) return "—";
+  return v.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + (metric === "avg_resolution_hours" ? " sa" : metric === "csat" ? " / 5" : "");
+}
+// Grup adı: öncelik Türkçe, ay "Aralık 2026", gün/hafta "22 Ara"
+export function groupLabel(groupBy: string | null, key: string): string {
+  if (groupBy === "priority") return PRIORITIES[key] ?? key;
+  if (groupBy === "month") return new Date(`${key}-01T00:00:00`).toLocaleDateString("tr-TR", { month: "long", year: "numeric" });
+  if (groupBy === "day" || groupBy === "week") return new Date(`${key}T00:00:00`).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+  return key;
+}
+export const trendText = (c: Pick<ProblemCandidate, "thisWeek" | "lastWeek" | "trend">) =>
+  c.trend === "flat" ? `bu hafta ${c.thisWeek}, değişmedi` : `bu hafta ${c.thisWeek} ${c.trend === "up" ? "↑" : "↓"} (geçen hafta ${c.lastWeek})`;
+// Öneri, kök neden ve geçici çözüm alanlarına kendiliğinden yazılmaz: önce destek ekibi doğrular
+export function problemDescription(c: Pick<ProblemCandidate, "count" | "people">, s?: ProblemSuggestion): string {
+  const lines = [`Tekrarlayan sorun: ${c.count} talep, ${c.people} kişi.`];
+  if (s?.suggestion) {
+    lines.push("", s.mode === "model" ? "Yapay zekâ önerisi (doğrulanmadı):" : "En sık kullanılan çözüm notu:");
+    if (s.suggestion.rootCause) lines.push(`Olası kök neden: ${s.suggestion.rootCause}`);
+    lines.push(`Geçici çözüm: ${s.suggestion.workaround}`);
+  }
+  return lines.join("\n");
+}
 export interface SprintRiskT {
   available: boolean; message?: string;
   sprint?: { id: string; name: string; startDate: string; endDate: string; projectKey: string };

@@ -14,9 +14,11 @@ const SURE = __ENV.SURE || '2m';
 const ETIKET = __ENV.ETIKET || 'yuk';
 const YAZMA = parseFloat(__ENV.YAZMA || '0.03');
 const ASISTAN = parseFloat(__ENV.ASISTAN || '0');   // asistan sorusu oranı (ör. 0.01). Ollama gerekir; süresi ayrı raporlanır
+const CALISAN = parseInt(__ENV.CALISAN || '20', 10);   // kaç farklı çalışan hesabı (demo verisinde 3)
 const SIFRE = __ENV.SIFRE || 'Demo123!';
 
 export const options = {
+  setupTimeout: '5m',
   scenarios: {
     mesai: {
       executor: 'ramping-vus',
@@ -65,12 +67,21 @@ function giris(email) {
 export function setup() {
   // Giriş uç noktası IP başına dakikada 10 istekle sınırlı (kaba kuvvete karşı); bu yüzden oturumlar bir kez açılır.
   const t = {
-    calisan: ['ayse@anka.com', 'burak@anka.com', 'selin@anka.com'].map(giris),
+    calisan: ['ayse@anka.com', 'burak@anka.com', 'selin@anka.com'].map(giris),   // aşağıda deneme çalışanlarıyla değişir
     destek: ['ali@anka.com', 'mehmet@anka.com'].map(giris),
     yonetici: [giris('yonetici@anka.com')],
   };
   const liste = http.get(`${BASE}/api/tickets?page=1&pageSize=200`, { headers: hdr(t.destek[0]) });
   const ids = (liste.json('items') || []).map((x) => x.id);
+  // Yeni talepler 3 hesapta birikmesin: gerçekte her çalışanın birkaç on talebi olur. Deneme çalışanlarından CALISAN kişi açılır.
+  const kisiler = (http.get(`${BASE}/api/users`, { headers: hdr(t.yonetici[0]) }).json() || [])
+    .map((u) => u.email).filter((e) => e.startsWith('deneme-') && !e.startsWith('deneme-destek-')).slice(0, CALISAN);
+  if (kisiler.length) {
+    t.calisan = kisiler.map((e, i) => {
+      if (i % 9 === 0) sleep(61);   // giriş sınırı: dakikada 10
+      return giris(e);
+    });
+  }
   return { t, ids };
 }
 

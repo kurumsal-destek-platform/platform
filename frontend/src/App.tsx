@@ -6,6 +6,8 @@ import ProfilePage from "./pages/ProfilePage";
 import UsersPage from "./pages/UsersPage";
 import IncidentsPage from "./pages/IncidentsPage";
 import KnowledgeGapsPage from "./pages/KnowledgeGapsPage";
+import ProblemsPage from "./pages/ProblemsPage";
+import AskDataPage from "./pages/AskDataPage";
 import PerformancePage from "./pages/PerformancePage";
 import SettingsPage from "./pages/SettingsPage";
 import AutomationPage from "./pages/AutomationPage";
@@ -41,6 +43,8 @@ export default function App() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/incidents" element={<IncidentsPage />} />
+        <Route path="/problems" element={<ProblemsPage />} />
+        <Route path="/ask-data" element={<AskDataPage />} />
         <Route path="/insights/gaps" element={<KnowledgeGapsPage />} />
         <Route path="/performance" element={<PerformancePage />} />
         <Route path="/settings" element={<SettingsPage />} />

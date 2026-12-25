@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 HEDEF=${HEDEF:-100000}
 SURE=${SURE:-90s}
 SEVIYELER=${SEVIYELER:-"50 100 200"}
+SURE_INDEKS=${SURE_INDEKS:-90s}   # indeks karşılaştırma koşusu; asıl ölçüm uzun olsa da kısa kalır
 DC="docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml"
 mkdir -p loadtest/sonuc
 
@@ -32,7 +33,7 @@ for v in $SEVIYELER; do kos "indeksli-$v" "$v"; done
 
 echo "4) Karşılaştırma: indeksler kaldırıldı"
 $DC exec -T db psql -q -U platform -d platform < loadtest/indeks-kaldir.sql
-kos "indekssiz-100" 100
+SURE="$SURE_INDEKS" kos "indekssiz-100" 100
 $DC exec -T db psql -q -U platform -d platform < loadtest/indeks-ekle.sql
 
 echo "5) Sorgu planları"

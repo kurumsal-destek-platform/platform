@@ -43,16 +43,20 @@ Model SQL üretmez, listede olmayan değer döndüremez. Kategori tahmininin top
 
 İstek `{tenant_id, chips[], total, metric, value?, groups: [{key, count, value?}], group_by?}` → `{summary, mode: model | template}`. Sayılar backend'in hesabıdır. Modelin cümlesi şu denetimlerden geçmezse şablon metin döner: her sayı girdide var mı, sayı doğru gruba mı yazılmış, süzgeçteki kişi/departman/dönem anılmış mı, metinde olmayan bir iddia eklenmiş mi.
 
-## Backend ve arayüzde kalan bağlantılar
+## Backend ve arayüz bağlantıları
 
-| Uç | Durum |
-|---|---|
-| `/recurring`, `/parse-query` | Bağlı (`GET /api/problems/candidates`, `POST /api/ask-data`) |
-| `/recurring/suggestion` | **Bağlı değil.** Öneri: `POST /api/problems/suggestion {ticketIds, title}`; panelde "Kök neden öner" |
-| `/summarize` | **Bağlı değil.** Öneri: `ask-data` cevabına `summary` alanı |
-| `ignored`, `is_new`, `common_steps` | RAG döndürüyor, backend henüz iletmiyor |
+| RAG ucu | Backend | Ekran |
+|---|---|---|
+| `/recurring` | `GET /api/problems/candidates?days=30` | Tekrarlayan sorunlar (`/problems`) |
+| `/recurring/suggestion` | `POST /api/problems/suggestion {ticketIds, title}` | Aynı ekranda "Kök neden öner" |
+| `/parse-query` | `POST /api/ask-data {question}` | Cümleyle arama (`/ask-data`) |
+| `/summarize` | `POST /api/ask-data/summary {chips, total, metric, value, groupBy, groups}` | Aynı ekranda, sonuçtan sonra gelir |
 
-Tarayıcı RAG'e doğrudan erişemez; bu uçlar backend üzerinden sunulmalıdır.
+- Öneri yalnızca destek ekibine açıktır. Talep kimlikleri önce backend'de firmaya göre süzülür; başka firmanın kimliği RAG'e gitmez.
+- Öneri, problemin kök neden / geçici çözüm alanlarına **kendiliğinden yazılmaz**; açıklamaya "doğrulanmadı" notuyla eklenir. Geçici çözüm kaydedildiğinde talep sahiplerine bildirim gittiği için bu kararı destek ekibi verir.
+- Anlaşılamayan kelimeler (`ignored`) ekranda "dikkate almadım" diye gösterilir.
+- RAG kapalıysa öneri en sık çözüm notuna düşer, özet gösterilmez.
+- `is_new` ve `common_steps` RAG'den gelir, ekranda henüz kullanılmıyor.
 
 ## Yük altında
 
