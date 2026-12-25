@@ -2,6 +2,7 @@
 
     python eval/bilgi/olcum.py --yukle                      # sentetik firmaları veritabanına yazar
     python eval/bilgi/olcum.py --cikti /tmp/son.json        # ölçer (--tekrar 3: modelin oynaklığı için)
+    python eval/bilgi/olcum.py --coklu --tekrar 3           # birden çok konulu 24 ek soru
     python eval/bilgi/olcum.py --sil                        # sentetik firmaları kaldırır
 
 Yalnızca adı "[Sentetik]" ile başlayan iki firmaya yazar; diğer firmalara dokunmaz.
@@ -247,13 +248,15 @@ def yazdir(r: dict, ayrinti: bool):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    for a in ("--yukle", "--sil", "--modelsiz", "--ayrinti"):
+    for a in ("--yukle", "--sil", "--modelsiz", "--ayrinti", "--coklu"):
         ap.add_argument(a, action="store_true")
     ap.add_argument("--tekrar", type=int, default=1)
     ap.add_argument("--bolum", choices=["gelistirme", "test"])
     ap.add_argument("--cikti")
     args = ap.parse_args()
     logging.disable(logging.WARNING)
+    if args.coklu:
+        sorular.SORULAR = sorular.COKLU_EK
     if args.sil:
         sil()
     elif args.yukle:

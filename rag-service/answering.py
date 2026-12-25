@@ -105,6 +105,11 @@ def picked(data: object, lines: list[tuple[int, str]]) -> list[dict]:
     return [{"sentence": clean_marks(lines[n - 1][1]), "sources": [lines[n - 1][0]]} for n in keep]
 
 
+def said(sentence: str, answer: str) -> bool:
+    """Cevap bu satırın bilgisini zaten veriyor mu? Maskelenmiş ya da aynen alınmış satır birebir karşılaştırılır."""
+    return sentence in answer or supports(sentence.replace("[gizlendi]", ""), answer, 0.6)
+
+
 def repair_addresses(answer: str, sources: list[str]) -> str:
     """Küçük model adresi bazen bir harf yanlış yazar ("tunnel." / "tunel."). Kaynaktaki tek adrese 1-2 harf uzaksa
     kaynaktaki yazılışı konur; belirsizse dokunulmaz ve cümle verify'da elenir."""

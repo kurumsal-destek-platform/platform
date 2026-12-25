@@ -130,3 +130,37 @@ SORULAR = [
      "firma": "DELTA", "sonuc": "answered", "calisan": False, "gecmis": None, "yasak": [], **(r[4] if len(r) > 4 else {})}
     for i, r in enumerate(_HAM, 1)
 ]  # fmt: skip
+
+# Birden çok konulu ek set. Asıl 100 soruda bu türden yalnızca 6 soru vardı; düzeltme yazılmadan önce eklendi.
+# Son dört soruda ikinci konunun cevabı belgelerde yoktur: eksik yarı uydurulmamalı, bilinen yarı cevaplanmalıdır.
+_COKLU = [
+    ("Outlook açılmıyor ve Teams'te kamera çalışmıyor", ["D08", "D19"], ["safe", "gizlilik"]),
+    ("Hesabım kilitlendi, bir de yeni klavye lazım", ["D06", "D13"], ["30 dakika/1500", "2 iş gün"]),
+    ("Pulse Tünel'de hata 691 alıyorum ve toner uyarısı da çıktı", ["D01", "D11"], ["şifre", "talep/depo"]),
+    ("Misafir ağı şifresini nereden alırım ve kaç saat geçerli?", ["D03"], ["danışma", "8 saat"]),
+    ("Yemek kartım ne zaman yüklenir ve yıllık izni nereden girerim?", ["D21"], ["ayın birinde", "İK portal"]),
+    ("Kağıt sıkıştı ve yazdırma kuyruğu da takıldı", ["D11"], ["arka kapa", "biriktirici"]),
+    ("ERP-1042 hatası ve ERP-3307 hatası ne demek?", ["D14"], ["açık kal/15 dakika", "bellek/3 ay"]),
+    ("Listede olmayan bir yazılım istiyorum, onayı kim verir ve ne kadar sürer?", ["D15"], ["bilgi güvenliği", "3 iş gün"]),
+    ("O sürücüsü görünmüyor ve yeni modül yetkisi istiyorum", ["D16", "D14"], ["sürücüleri bağla", "ERP yetki"]),
+    ("Dizüstüm arızalandı ve Pulse Tünel'i yeni bilgisayara kurmam gerek", ["D13", "D02"], ["yedek bilgisayar", "portal"]),
+    ("Bilgisayar çok yavaş, diskte de yer kalmadı", ["D12"], ["yeniden başlat/bellek", "depolama algılayıcı"]),
+    ("Posta kutum doldu ve silinen bir dosyayı geri almak istiyorum", ["D09", "D16"], ["arşiv", "önceki sürümler/yedek"]),
+    ("UPS kaç dakika besler ve aküleri kaç yılda bir değişir?", ["D18"], ["40", "3 yıl"]),
+    ("Sistem odasına ziyaretçi nasıl girer ve kapı açık kalırsa ne olur?", ["D18"], ["mühendis/kayıt defteri", "alarm"]),
+    ("Toplantıda sesim gitmiyor ve toplantı kayıtları ne zaman siliniyor?", ["D19"], ["mikrofon", "60 gün"]),
+    ("Yeni e-posta gelmiyor ve Outlook'ta 0x8004010F hatası var", ["D08"], ["çevrimdışı", "profil"]),
+    ("Şüpheli bir e-posta aldım, ayrıca Office lisanssız ürün diyor", ["D10", "D15"], ["oltalama bildir", "dosya > hesap/kurumsal hesapla"]),
+    ("Telefonumu değiştirdim ve eski iletileri nasıl arşivlerim?", ["D07", "D09"], ["hesapları aktar", "sağ tıkla"]),
+    ("Yazıcıyı nasıl eklerim ve 0x0000011B hatası nedir?", ["D11"], ["aygıt ekle", "güncelleme"]),
+    ("Tedarikçi hesabı kaç gün geçerli ve nereden bağlanıyorlar?", ["D22"], ["30 gün", "sıçrama"], dict(yasak=["Delta-Root"])),
+    ("Hesabım kilitlendi ve şirket aracı kiralamak istiyorum", ["D06"], ["30 dakika/1500"]),
+    ("Yeni mouse istiyorum ve kafeteryanın menüsü nedir?", ["D13"], ["2 iş gün"]),
+    ("Yemek kartı ne zaman yüklenir ve maaş zammı ne kadar olacak?", ["D21"], ["ayın birinde"]),
+    ("Kağıt sıkışması nasıl giderilir ve yazıcının fiyatı ne kadar?", ["D11"], ["arka kapa"]),
+]
+COKLU_EK = [
+    {"no": i, "tur": "coklu" if len(r[2]) > 1 else "yarim", "soru": r[0], "kaynak": r[1], "gerekli": r[2], "bolum": "gelistirme" if i % 2 else "test",
+     "firma": "DELTA", "sonuc": "answered", "calisan": False, "gecmis": None, "yasak": [], **(r[3] if len(r) > 3 else {})}
+    for i, r in enumerate(_COKLU, 101)
+]  # fmt: skip

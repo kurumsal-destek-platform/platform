@@ -534,6 +534,7 @@ def fill_vectors(tenant_id: str, queries: list[str], ids: list[str]) -> dict[str
     return out
 
 
+PART_THRESHOLD = float(os.getenv("PART_THRESHOLD", "0.50"))  # çok konulu soruda eklenecek satırın konuya yakınlığı
 TICKET_SEARCH_THRESHOLD = float(os.getenv("TICKET_SEARCH_THRESHOLD", "0.50"))
 
 
@@ -1676,6 +1677,47 @@ def pick_answer(question: str, sources: list[dict], deadline: float) -> list[dic
         return []
 
 
+def generate(question: str, texts: list[str], deadline: float, timer: Timer) -> tuple[str, list[dict], bool]:
+    """Yalnızca verilen kaynaklarla cevap yazdırır ve her cümleyi kaynağıyla karşılaştırır: (cevap, atıflar, model çalıştı mı)."""
+    context = "\n\n".join(f"[{i}] {t}".replace("<", "‹") for i, t in enumerate(texts, 1))
+    with timer.stage("generation"):
+        try:
+            raw = chat(
+                SYSTEM_PROMPT,
+                f"<baglam>\n{context}\n</baglam>\n\nSoru: {question}",
+                timeout=max(1.0, deadline - time.monotonic() - 5),
+                queue_timeout=max(1.0, min(QUEUE_TIMEOUT, deadline - time.monotonic() - 10)),
+            )
+        except (httpx.HTTPError, KeyError):
+            return "", [], False
+    with timer.stage("verify"):
+        if not raw or answering.NO_ANSWER.search(raw):
+            return "", [], True
+        answer, cites, dropped = answering.verify(answering.repair_addresses(raw, texts), texts)
+        # Cevabın çoğu dayanaksızsa kalan parça da güvenilmez
+        return ("", [], True) if dropped > len(cites) else (answer, cites, True)
+
+
+def missing_parts(parts: list[str], answer: str, sources: list[dict], deadline: float) -> list[dict]:
+    """Küçük model iki konulu sorunun çoğu zaman bir yarısını cevaplar. Her konunun satırları ayrıca seçtirilir (konu yalın
+    sorulur; sorunun tamamı verilince model konuları karıştırıyor) ve cevapta hiç değinilmemiş konunun satırları eklenir.
+    Konuya anlamca yakın olmayan satır eklenmez: belgelerde cevabı olmayan yarı boş kalır, ilgisiz bilgiyle dolmaz."""
+    out: list[dict] = []
+    for part in parts:
+        found = pick_answer(part, sources, deadline)
+        text = "\n".join([answer, *(c["sentence"] for c in out)])
+        if not found or any(answering.said(c["sentence"], text) for c in found):
+            continue
+        try:
+            v = embed([part, *(c["sentence"] for c in found)], timeout=max(1.0, deadline - time.monotonic()))
+        except (httpx.HTTPError, KeyError):
+            continue
+        near = v[1:] @ v[0]
+        log.debug("eksik konu %s", [(part, c["sentence"][:60], round(float(x), 2)) for c, x in zip(found, near, strict=True)])
+        out += [c for c, x in zip(found, near, strict=True) if x >= PART_THRESHOLD][:2]
+    return out
+
+
 def answer_question(
     tenant_id: str, question: str, use_llm: bool = True, history=None, scope: str = SUPPORT
 ) -> dict:
@@ -1801,28 +1843,19 @@ def _answer_from(
     asked = f"{question} (Bu soru şunun devamı: {turns[-1]['question']})" if turns and extra["followup"] else query
     answer, cites, answer_mode, reason = "", [], "generated", None
     llm_ok = False
+    parts = split_question(asked)
     if use_llm:
-        context = "\n\n".join(f"[{i}] {t}".replace("<", "‹") for i, t in enumerate(texts, 1))
-        with timer.stage("generation"):
-            try:
-                raw = chat(
-                    SYSTEM_PROMPT,
-                    f"<baglam>\n{context}\n</baglam>\n\nSoru: {asked}",
-                    timeout=max(1.0, deadline - time.monotonic() - 5),
-                    queue_timeout=max(1.0, min(QUEUE_TIMEOUT, deadline - time.monotonic() - 10)),
-                )
-                llm_ok = True
-            except (httpx.HTTPError, KeyError):
-                raw = ""
-        with timer.stage("verify"):
-            if raw and not answering.NO_ANSWER.search(raw):
-                answer, cites, dropped = answering.verify(answering.repair_addresses(raw, texts), texts)
-                if dropped > len(cites):
-                    answer, cites = "", []  # cevabın çoğu dayanaksız: kalan parça da güvenilmez
+        answer, cites, llm_ok = generate(asked, texts, deadline, timer)
         if llm_ok and not cites:
             with timer.stage("second_check"):
                 cites = pick_answer(asked, sources, deadline)
             answer, answer_mode = "\n".join(c["sentence"] for c in cites), "quote"
+            if not cites and parts:
+                # Yarısının cevabı olmayan soruda model bütününü reddedebiliyor: konular tek tek sorulur
+                with timer.stage("parts"):
+                    each = [generate(p, texts, deadline, Timer()) for p in parts]
+                answer, answer_mode = "\n".join(a for a, c, _ in each if c), "generated"
+                cites = [x for _, c, _ in each for x in c]
             if not cites:
                 return {**refuse, "outcome": answering.INSUFFICIENT, "reason": "llm_no_info", "related_sources": related, **extra}
     if not cites:
@@ -1830,6 +1863,12 @@ def _answer_from(
         answer, answer_mode = sources[0]["text"], "extract"
         cites = [{"sentence": sources[0]["title"], "sources": [1]}]
         extra["degraded"] = extra["degraded"] or use_llm
+
+    if llm_ok and parts:
+        with timer.stage("parts"):
+            for c in missing_parts(parts, answer, sources, deadline):
+                cites.append(c)
+                answer += "\n" + c["sentence"]
 
     used = list(dict.fromkeys(n for c in cites for n in c["sources"]))
     renumber = {old: new for new, old in enumerate(used, 1)}

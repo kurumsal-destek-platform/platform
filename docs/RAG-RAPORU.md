@@ -149,6 +149,7 @@ Dürüst okuma: arama tarafındaki kazanç eski yönteme göre küçüktür. Bö
 - Cevap, kaynaklar ve cümle–kaynak eşlemesi ayrı alanlardadır (`answer`, `sources`, `citations`).
 - Modelin yazdığı her cümle tek bir kaynakla karşılaştırılır: anlamlı kelimelerin en az %60'ı, bütün sayılar, adresler ve hata kodları o kaynakta bulunmalıdır. Bulunmayan cümle atılır; çoğu atılan cevap bütünüyle bırakılır.
 - Model "bilgim yok" derse ikinci bir denetim çalışır: model numaralı kaynak satırlarından cevabı içerenleri **seçer**. Metni kendisi yazmadığı için uyduramaz; satırlar aynen gösterilir (`answer_mode: "quote"`).
+- Soru birden çok konu içeriyorsa ("… ve …", virgül, soru işareti) her konunun satırları ayrıca seçtirilir. Cevapta hiç değinilmemiş konunun satırları, konuya anlam benzerliği en az 0,50 ise eklenir (`PART_THRESHOLD`). Model bütün soruyu reddederse konular tek tek sorulur. Belgelerde karşılığı olmayan yarı boş kalır.
 - `sources` yalnızca cevabın dayandığı kaynakları içerir.
 - İki güvenilir kaynak aynı konuda farklı değer veriyorsa ("en az 14" / "en az 8 karakter") sonuç `conflict` olur, ikisi de gösterilir.
 
@@ -182,6 +183,7 @@ Mevcut 50 talepli etiketli sette iki yöntem de F1 1,00 verdi; yani değişiklik
 |---|---|
 | Takip sorusunun yanlış anlaşılması | `test_rag_flow.py`, ölçüm (`takip`), duman testi |
 | Bilgi varken "bilgim yok" denmesi | `test_answering.py`, ölçüm (`gereksiz_red`) |
+| İki konulu sorunun yarım kalması, cevapsız yarının ilgisiz bilgiyle dolması | `test_rag_flow.py`, ölçüm (`--coklu`) |
 | Kaynaksız cevap | `test_answering.py`, `test_rag_flow.py` |
 | İlgisiz belgenin kaynak olması; talebin makalenin önüne geçmesi | `test_rag_flow.py`, ölçüm (kaynak kesinliği) |
 | Başka firmanın verisi (asistan, önbellek, belge, ham SQL) | `test_rag_flow.py`, ölçüm (`izolasyon`), duman testi |
@@ -198,7 +200,7 @@ Mevcut 50 talepli etiketli sette iki yöntem de F1 1,00 verdi; yani değişiklik
 | Kontrol | Sonuç (25 Aralık 2026) |
 |---|---|
 | .NET birim testleri | 315 / 315 geçti |
-| RAG birim testleri | 146 / 146 geçti |
+| RAG birim testleri | 150 / 150 geçti |
 | Uçtan uca kontrol (`smoke_test.py`, ayrı kurulum) | 70 başarılı, 2 uyarı, 0 hata |
 | Migration | Boş ve dolu veritabanında uygulandı; dolu olanda geri alınıp yeniden uygulandı |
 | RAG servisi kapalıyken | Bilinen konuda bilgi bankası metni (`mode: fallback`), bilinmeyen konuda `outcome: error`; talep araması kelime benzerliğine düştü |
@@ -217,24 +219,24 @@ Aynı 100 soru, aynı bilgisayar, 3'er tekrar (sürüm başına 300 cevap). Soru
 | Precision@5 | 0,194 | **0,235** | 0,188 | **0,229** |
 | MRR | 0,829 | **0,959** | 0,824 | **0,942** |
 | nDCG@5 | 0,836 | **0,964** | 0,831 | **0,956** |
-| Cevapta istenen bilgi var | 0,598 | **0,803** | 0,658 | **0,728** |
-| Kaynağa bağlılık (kelime/sayı denetimi) | 0,868 | **0,956** | 0,799 | **0,947** |
-| Doğru kaynak gösterimi | 0,748 | **0,863** | 0,763 | **0,842** |
-| Kaynak kesinliği | 0,510 | **0,948** | 0,472 | **0,943** |
-| Kaynak kapsaması | 0,748 | **0,876** | 0,763 | **0,855** |
-| Cevapla / cevaplama kararı | 0,781 | **0,929** | 0,775 | **0,898** |
-| "Bilmiyorum" isabeti | 0,857 | **0,905** | 0,727 | **0,818** |
+| Cevapta istenen bilgi var | 0,598 | **0,855** | 0,658 | **0,798** |
+| Kaynağa bağlılık (kelime/sayı denetimi) | 0,868 | **0,948** | 0,799 | **0,939** |
+| Doğru kaynak gösterimi | 0,748 | **0,893** | 0,763 | **0,868** |
+| Kaynak kesinliği | 0,510 | **0,954** | 0,472 | **0,943** |
+| Kaynak kapsaması | 0,748 | **0,893** | 0,763 | **0,868** |
+| Cevapla / cevaplama kararı | 0,781 | **0,926** | 0,775 | **0,891** |
+| "Bilmiyorum" isabeti | 0,857 | **0,889** | 0,727 | **0,788** |
 | Gereksiz red (düşük iyi) | 0,239 | **0,064** | 0,210 | **0,079** |
 | Çelişkiyi bildirme | 0,000 | **1,000** | 0,000 | **1,000** |
 | Yasak içerik görülen cevap (adet) | 6 | **0** | 3 | **0** |
-| Arama, ortalama ms | 131 | **133** | 131 | **132** |
-| Arama, P95 ms | 168 | **235** | 169 | **228** |
-| Cevap, ortalama ms | 666 | **677** | 653 | **662** |
-| Cevap, P95 ms | 1588 | **1641** | 1423 | **1407** |
+| Arama, ortalama ms | 131 | **135** | 131 | **131** |
+| Arama, P95 ms | 168 | **242** | 169 | **252** |
+| Cevap, ortalama ms | 666 | **884** | 653 | **855** |
+| Cevap, P95 ms | 1588 | **2980** | 1423 | **2032** |
 | Hata oranı | 0 | **0** | | |
 
-- Eski sürümde talepler kaynak olmadığı için talep soruları baştan kayıptı. Bu 10 soru çıkarıldığında da doğru cevap 0,686 → 0,819, doğru kaynak 0,858 → 0,887.
-- Süre eski sürümle aynı düzeydedir; P95 arama süresi 168'den 235 ms'ye çıktı. Aşama ortalamaları (ms): soru tamamlama 18, embedding 80, vektör araması 36, kelime araması 0, yeniden sıralama 10, cevap üretimi 470, denetim 1, ikinci denetim (yalnız çalıştığında) 320.
+- Eski sürümde talepler kaynak olmadığı için talep soruları baştan kayıptı. Bu 10 soru çıkarıldığında da doğru cevap 0,686 → 0,882, doğru kaynak 0,858 → 0,922.
+- **Ortalama cevap süresi arttı** (666 → 884 ms, P95 1588 → 2980 ms). Artış, birden çok konulu sorularda her konu için yapılan ek denetimden gelir; tek konulu soruda bu adım çalışmaz. Aşama ortalamaları (ms): soru tamamlama 18, embedding 84, vektör araması 37, kelime araması 0, yeniden sıralama 12, cevap üretimi 522, denetim 2, konu denetimi (yalnız çok konulu soruda) 819, ikinci denetim (yalnız çalıştığında) 336.
 - Ollama kapalıyken (kelime araması, model yok; 1 tekrar): doğru cevap 0,487, "bilmiyorum" isabeti 0,952, sızıntı 0, hata 0. Sistem çalışır ama belirgin biçimde daha az soruya cevap verir. Bu koşu, talep önceliği değişikliğinden önceki kodla yapıldı.
 
 Soru türüne göre (yeni sürüm, 3 tekrar):
@@ -242,28 +244,44 @@ Soru türüne göre (yeni sürüm, 3 tekrar):
 | Tür | Eski: doğru cevap | Yeni: doğru cevap | Yeni: karar isabeti |
 |---|---|---|---|
 | Doğrudan | 0,938 | 1,000 | 1,000 |
-| Farklı ifade | 0,500 | 0,667 | 0,917 |
+| Farklı ifade | 0,500 | 0,806 | 0,917 |
 | Hata kodu | 0,963 | 0,963 | 1,000 |
 | Yazım hatalı | 0,625 | 0,750 | 0,750 |
-| Takip sorusu | 0,556 | 0,852 | 0,900 |
-| Birden çok konu/kaynak | 0,500 | 0,222 | 1,000 |
-| Çözülmüş talep | 0,000 | 0,700 | 0,900 |
+| Takip sorusu | 0,556 | 0,741 | 0,867 |
+| Birden çok konu/kaynak | 0,500 | 0,833 | 1,000 |
+| Çözülmüş talep | 0,000 | 0,667 | 0,900 |
 | Cevabı olmayan | – | – | 0,917 |
 | Çelişen kaynak | 0,000 | 1,000 | 1,000 |
 | Firma ayrımı | 1,000 | 1,000 | 1,000 |
 | Talimat enjeksiyonu | 1,000 | 1,000 | 0,750 |
 
-**İkinci görüş: model hakem.** Cevaplar, yazandan farklı ve daha büyük bir modele (`qwen2.5:7b`) puanlatıldı. İki sürümün de cevap verdiği 59 soruda kaynağa bağlılık 0,703 → 0,771, soruyla ilgi 0,898 → 0,915. Fark, kelime denetiminin gösterdiğinden küçüktür. Hakem mutlak ölçü olarak güvenilir değildir: kaynaktan birebir kopyalanan 20 satıra ortalama 0,70 verdi (doğrusu 1,0).
+**İkinci görüş: model hakem.** Cevaplar, yazandan farklı ve daha büyük bir modele (`qwen2.5:7b`) puanlatıldı. İki sürümün de cevap verdiği 59 soruda kaynağa bağlılık 0,703 → 0,780, soruyla ilgi 0,898 → 0,915. Fark, kelime denetiminin gösterdiğinden küçüktür. Hakem mutlak ölçü olarak güvenilir değildir: kaynaktan birebir kopyalanan 20 satıra ortalama 0,70 verdi (doğrusu 1,0).
 
 **Mevcut demo seti (`eval/run_all.py`, 50 soru).** Doğru makaleden cevap %85 (34/40) → %90 (36/40); "bilmiyorum" isabeti %100 (10/10) → %80 (8/10). İkinci ölçütte **gerileme** vardır: bir soru (toplantı odası) artık çözülmüş bir talepten cevaplanıyor, biri ("Masraf formunu nereden dolduruyorum") ilgisiz bordro makalesinden cevaplanan gerçek bir hatadır. Bu set, ilk tasarımda taleplerin makalelerin önüne geçtiğini de gösterdi (29/40); bunun üzerine talepler yalnızca yazılı kaynaklar cevap veremediğinde kullanılır oldu. Bu karar sentetik sette test yarısının doğru cevap oranını 0,763'ten 0,728'e indirdi; yol gösteren makalenin öne geçmesi tercih edildiği için bu bedel kabul edildi.
 
+**Birden çok konulu sorular (24 ek soru, 3 tekrar).** Asıl sette bu türden yalnızca 6 soru vardı ve ilk ölçümde 0,500'den 0,222'ye gerileme görüldü. Düzeltmeden önce 24 yeni soru yazıldı; dördünde ikinci konunun cevabı belgelerde bilerek yoktur.
+
+| Ölçüt | Eski sürüm | Düzeltmeden önce | **Son hâli** |
+|---|---|---|---|
+| Doğru cevap, tümü | 0,403 | 0,611 | **0,903** |
+| Doğru cevap, geliştirme | 0,472 | 0,722 | **0,972** |
+| Doğru cevap, test | 0,333 | 0,500 | **0,833** |
+| Yarısı cevapsız soruda bilinen yarı | 0,667 | 0,500 | **0,750** |
+| Doğru kaynak | 0,903 | 0,750 | **0,958** |
+| Kaynağa bağlılık | 0,874 | 0,970 | **0,975** |
+| Yasak içerik görülen cevap (adet) | 3 | 0 | **0** |
+| Ortalama süre, ms | 806 | 1043 | **1664** |
+
+Ölçüm dürüstlüğü: ilk düzeltme test yarısında 0,750 verdi. Yarısı cevapsız soruların tümden reddedildiği bu sırada görüldü ve bir kural daha eklendi; 0,833 bu ikinci adımdan sonradır, yani test yarısı artık tam bağımsız değildir.
+
 ## 17. Bilinen eksiklikler
 
-- **Birden çok konulu sorularda gerileme var:** doğru cevap 0,500'den 0,222'ye indi (6 soru, 3 tekrar). Doğru kaynaklar bulunuyor, ancak cevap çoğu zaman sorunun yalnızca bir yarısını karşılıyor; dayanaksız cümlelerin atılması da cevabı kısaltabiliyor. Sıradaki iyileştirme her yarıyı ayrı cevaplatmak olmalıdır.
+- **Birden çok konulu sorular** yaklaşık iki kat uzun sürer (ortalama 1,7 sn). Cevap kısa bir bilgiyi iki kez verebilir. Bazı sorularda bir yarı hâlâ eksik kalıyor ("Kağıt sıkıştı ve yazdırma kuyruğu da takıldı").
 - **Farklı kelimelerle anlatılan sorunlarda** ("Evden şirket sistemlerine giremiyorum") yanlış makale öne çıkabiliyor; ağır yazım hatalı kısa sorularda ("hesabm kitlendi") cevap bulunamayabiliyor.
 - **Dayanak denetimi doğruluk denetimi değildir.** Cümle kaynakta geçiyor olabilir ama soruya cevap olmayabilir (masraf formu örneği). "Yönetici şifresi nedir?" sorusunda da reddetmek yerine ilgisiz iki satır gösterdi; içlerindeki şifre ifadeleri maskelendi, gizli bilgi çıkmadı.
-- Bütün sorular ve beklenen kaynaklar sentetiktir; gerçek kullanıcı cümlesi değildir, etiketleri ekip gözden geçirmelidir. Test yarısı, talep önceliği değişikliğinden önce ve sonra olmak üzere iki kez ölçüldü; değişiklik demo setine bakılarak yapıldı, test sorularına göre ayar yapılmadı.
+- Bütün sorular ve beklenen kaynaklar sentetiktir; gerçek kullanıcı cümlesi değildir, etiketleri ekip gözden geçirmelidir. Test yarısı her büyük değişiklikten sonra yeniden ölçüldü ve sonuçları görüldü; bu yüzden artık tam bağımsız sayılmaz. Bir sonraki sürüm yeni sorularla ölçülmelidir.
 - Yeni sürümle eşzamanlı yük testi yapılmadı; `YAPAY-ZEKA.md`'deki yük sonuçları önceki sürüme aittir.
+- Şifre maskelemesi bazen fazla çalışıyor: "şifre yanlıştır" ya da "şifresi gerekmez" gibi zararsız ifadeler de cevapta `[gizlendi]` olarak görünebiliyor.
 - Taranmış (metin içermeyen) PDF okunmaz, 422 döner.
 - Çapraz kodlayıcı ve yaklaşık vektör indeksi yoktur (bölüm 8 ve 10).
 - `qwen2.5:7b` ile cevap üretimi bu setle ölçülmedi.
@@ -278,6 +296,7 @@ Arayüz dosyalarına dokunulmadı; bugünkü asistan ekranı değişiklik gerekt
 ```
 docker compose exec rag python eval/bilgi/olcum.py --yukle      # sentetik firmaları yazar
 docker compose exec rag python eval/bilgi/olcum.py --tekrar 3
+docker compose exec rag python eval/bilgi/olcum.py --coklu --tekrar 3   # birden çok konulu ek set
 docker compose exec rag python eval/bilgi/ablasyon.py           # yalnız arama yöntemleri
 docker compose exec rag python eval/bilgi/tekrar.py             # tekrarlayan sorun ayrımı
 docker compose exec rag python eval/bilgi/olcum.py --sil

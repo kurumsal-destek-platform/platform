@@ -100,6 +100,7 @@ Sunumdan önce elle: `curl -X POST -H "X-Internal-Key: <RAG_API_KEY>" http://loc
 | `ASK_BUDGET` | 50 | Asistan cevabının toplam süre sınırı (sn) |
 | `CACHE_TTL` | 300 | Küme, öneri ve sorgu önbelleği (sn) |
 | `TICKET_SEARCH_THRESHOLD` | 0.50 | Anlamsal talep aramasında en az benzerlik |
+| `PART_THRESHOLD` | 0.50 | Çok konulu soruda eklenen satırın konuya en az yakınlığı |
 | `RAG_LOG_DAYS` | 90 | Ölçüm kaydının (soru metni içermez) saklama süresi |
 | `NIGHTLY_HOUR` | 3 | Kümelerin önceden hesaplandığı saat (Türkiye) |
 

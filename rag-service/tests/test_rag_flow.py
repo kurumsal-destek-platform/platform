@@ -171,3 +171,43 @@ def test_tenant_db_gecersiz_kimligi_baglanmadan_reddeder(monkeypatch):
 def test_arama_firma_kimligi_olmadan_calismaz():
     with pytest.raises(ValueError):
         main.search("", "vpn")
+
+
+def _parts(monkeypatch, picks, near):
+    """Konu → seçilen satır ve satır → konuya yakınlık sabitlenir; model ve vektör servisi gerekmez."""
+    import numpy as np
+
+    monkeypatch.setattr(main, "pick_answer", lambda part, *a: [{"sentence": x, "sources": [1]} for x in picks.get(part, [])])
+    monkeypatch.setattr(main, "embed", lambda texts, **k: np.array([[1.0]] + [[near.get(t, 0.0)] for t in texts[1:]]))
+
+
+def test_iki_konulu_sorunun_eksik_yarisi_tamamlanir(rag2, monkeypatch):
+    toner = "Toner deposu zemin kattadır."
+    _parts(monkeypatch, {"VPN sunucu adresi nedir": ["VPN sunucu adresi vpn.anka.example olmalı."], "toner deposu nerede": [toner]}, {toner: 0.7})
+    rag2.llm("VPN sunucu adresi vpn.anka.example olmalı.")
+    r = rag2.ask("VPN sunucu adresi nedir ve toner deposu nerede")
+    # Cevaplanmış konu yinelenmez, eksik konu kaynağıyla eklenir
+    assert r["answer"] == "VPN sunucu adresi vpn.anka.example olmalı.\n" + toner
+    assert r["citations"][-1]["sentence"] == toner
+
+
+def test_cevabi_olmayan_yari_ilgisiz_bilgiyle_dolmaz(rag2, monkeypatch):
+    toner = "Toner deposu zemin kattadır."
+    _parts(monkeypatch, {"maaş zammı ne kadar": [toner]}, {toner: 0.3})
+    rag2.llm("VPN sunucu adresi vpn.anka.example olmalı.")
+    assert rag2.ask("VPN sunucu adresi nedir ve maaş zammı ne kadar")["answer"] == "VPN sunucu adresi vpn.anka.example olmalı."
+
+
+def test_tek_konulu_soruda_ek_cagri_yapilmaz(rag2, monkeypatch):
+    monkeypatch.setattr(main, "missing_parts", lambda *a: pytest.fail("tek konulu soru parçalanmamalı"))
+    rag2.llm("VPN sunucu adresi vpn.anka.example olmalı.")
+    assert rag2.ask("VPN sunucu adresi nedir")["answered"]
+
+
+def test_yarisi_cevapsiz_soru_butunuyle_reddedilmez(rag2, monkeypatch):
+    toner = "Toner deposu zemin kattadır."
+    rag2.llm(main.NO_INFO)
+    whole = "maaş zammı ne kadar ve toner deposu nerede"
+    monkeypatch.setattr(main, "chat", lambda system, user, **k: '{"satirlar": []}' if k.get("schema") else toner if user.endswith("Soru: toner deposu nerede") else main.NO_INFO)
+    r = rag2.ask(whole)
+    assert r["outcome"] == "answered" and r["answer"] == toner
