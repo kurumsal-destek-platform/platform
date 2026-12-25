@@ -106,7 +106,8 @@ public partial class AppDbContext : DbContext
         b.Entity<Ticket>().HasIndex(x => new { x.TenantId, x.Status });
         b.Entity<Ticket>().HasIndex(x => x.AssigneeId);
         b.Entity<Ticket>().HasIndex(x => x.ReporterId);
-        b.Entity<Ticket>().HasIndex(x => x.Watchers).HasMethod("gin");   // "takip ettiklerim" (dizi içerir) sorgusu
+        // "Takip ettiklerim": sadece takipçisi olan talepler. Dizi (GIN) indeksi satır düzeyi güvenlik altında kullanılamıyor (docs/YUK-TESTI.md)
+        b.Entity<Ticket>().HasIndex(x => x.TenantId, "IX_Tickets_TenantId_Takipcili").HasFilter("cardinality(\"Watchers\") > 0");
         b.Entity<WorkItem>().HasIndex(x => x.ProjectId);
         b.Entity<Comment>().HasIndex(x => x.WorkItemId);
         b.Entity<Attachment>().HasIndex(x => x.TicketId);

@@ -37,7 +37,17 @@ Sonuç 5 dakika önbellektedir. Her gece 03.00'te (Türkiye) kümeler, adlar ve 
 
 Model SQL üretmez, listede olmayan değer döndüremez. Kategori tahmininin toplam süresi 3,5 saniye ile sınırlıdır; aşılırsa kurallarla devam edilir.
 
-**GPU'suz sunucuda süre:** 60 soruluk setin tamamını kurallar çözer (soru başına en çok 0,01 sn, model çağrısı yok). Modelin 10 saniyede cevap verdiği benzetimde en yavaş sorgu 3,54 sn sürdü (hedef < 4 sn). Gerçek bir işlemci üzerinde model hızı ayrıca ölçülmedi; yavaşsa kategori tahmini devre dışı kalır, filtre yine döner.
+**GPU'suz sunucuda süre:** 60 soruluk setin tamamını kurallar çözer (soru başına en çok 0,01 sn, model çağrısı yok). Modelin 10 saniyede cevap verdiği benzetimde en yavaş sorgu 3,54 sn sürdü (hedef < 4 sn). Model yetişmezse kategori tahmini devre dışı kalır, filtre yine döner.
+
+Ekran kartsız gerçek ölçüm (25 Aralık 2026, GitHub Actions, AMD EPYC 9V45, 4 çekirdek, 16 GB, qwen2.5:3b; Ollama kaydında `library=cpu`, iki koşu):
+
+| Ölçü | Sonuç |
+|---|---|
+| Model hızı | 22–24 token/sn |
+| Cümleden filtre, 12 zor cümle | En yavaş 2,4–2,5 sn (hedef < 4 sn), doğruluk 9/12 (ekran kartıyla aynı) |
+| Asistan cevabı, 4 soru | 9–16 sn |
+
+Farklı işlemcili (Intel Xeon 6975P-C) bir makinedeki koşu daha yavaştı: 9,5 token/sn, en yavaş filtre 3,5 sn, asistan 15–26 sn. O koşuda aygıt kaydı alınmadığı için tabloya girmedi, ama eski sunucuda bu sürelere hazırlıklı olun. Asistanın yoğun kullanılacağı yerde ekran kartı önerilir.
 
 ## Sonuç özeti — `POST /summarize`
 
@@ -79,12 +89,14 @@ Doğrulama (22 Aralık 2026): Ollama erişilemezken smoke testinde 0 hata; yapay
 
 Ölçüm (`eval/model_compare.py`, RTX 4060 8 GB):
 
-| Model | Bellek | Hız | Asistan doğru | "Bilmiyorum" isabeti | Cevap medyanı | Filtreyi tek başına yazma |
-|---|---|---|---|---|---|---|
-| qwen2.5:3b | 2,2 GB | 101 token/sn | %85 (34/40) | %100 (10/10) | 0,5 sn | 0/20 |
-| qwen2.5:7b | – | – | *ölçülmedi* | – | – | – |
+| Model | Ekran kartı belleği | Hız | Asistan doğru | "Bilmiyorum" isabeti | Cevap medyanı | Filtreyi tek başına yazma | Denetimden geçen özet |
+|---|---|---|---|---|---|---|---|
+| qwen2.5:3b | 2,2 GB | 95 token/sn | %85 (34/40) | %100 (10/10) | 0,6 sn | 0/20 | 6/8 |
+| qwen2.5:7b | 4,7 GB | 49 token/sn | **%95 (38/40)** | %100 (10/10) | 1,1 sn | 0/20 | 6/8 |
 
-7B henüz indirilip ölçülmedi, bu yüzden bir karar yok. 3B'nin zayıf yanı bilinen soruya da "bilmiyorum" demesi (6/40): arama doğru makaleyi buluyor (model olmadan 39/40), model cevap yazmaktan çekiniyor. Filtreyi tek başına yazamadığı için cümleden filtre kurallara dayanır.
+**Karar (25 Aralık 2026):** Varsayılan 3B kalır, çünkü ekran kartı olmayan veya küçük olan bilgisayarda da çalışması gerekir. 8 GB ekran kartı olan sunucuda **7B önerilir**: 40 sorudan 34 yerine 38'ini doğru cevapladı, kapsam dışı 10 sorunun hepsinde yine "bilmiyorum" dedi, cevap süresi 1,1 saniyede kaldı. Set 50 soruluk olduğu için fark kesin bir oran değil, yön gösterir. Geçmek için `ollama pull qwen2.5:7b`, `.env` içine `LLM_MODEL=qwen2.5:7b`, sonra `docker compose up -d rag`.
+
+3B'nin zayıf yanı bilinen soruya da "bilmiyorum" demesi (6/40): arama doğru makaleyi buluyor (model olmadan 39/40), model cevap yazmaktan çekiniyor. İki model de filtreyi tek başına yazamadı; bu yüzden cümleden filtre kurallara dayanır.
 
 ## Ölçümü tekrarlamak
 

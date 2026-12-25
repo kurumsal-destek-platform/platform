@@ -1247,9 +1247,8 @@ namespace Platform.Infrastructure.Migrations
 
                     b.HasIndex("ReporterId");
 
-                    b.HasIndex("Watchers");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Watchers"), "gin");
+                    b.HasIndex(new[] { "TenantId" }, "IX_Tickets_TenantId_Takipcili")
+                        .HasFilter("cardinality(\"Watchers\") > 0");
 
                     b.HasIndex("TenantId", "CreatedAt");
 

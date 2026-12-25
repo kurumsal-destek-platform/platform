@@ -151,6 +151,8 @@ services:
       DATABASE_URL: postgresql://platform:${DB_PASSWORD:-platform}@db:5432/platform
       # Ollama Docker'da değil, bilgisayarın kendisinde çalışır
       OLLAMA_URL: http://host.docker.internal:11434
+      # Cevap yazan model. 8 GB ekran kartında daha doğru seçenek: qwen2.5:7b (önce: ollama pull qwen2.5:7b; docs/YAPAY-ZEKA.md)
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
       # Güven eşiği: eval/run_eval.py raporundaki "Önerilen eşik" buraya yazılır (.env'de RAG_THRESHOLD=0.5 gibi)
       SCORE_THRESHOLD: ${RAG_THRESHOLD:-0.45}
       # Yinelenen ticket uyarısı: bu benzerliğin üstündeki açık ticket'lar gösterilir
