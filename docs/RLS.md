@@ -26,6 +26,7 @@ Bu, güvenlikte **derinlemesine savunma** (defense in depth) ilkesidir: bir katm
 - **Politika** (`esenn_firma`): `TenantId` sütunu olan her tabloda okuma için `USING`, yazma için `WITH CHECK`. Başka firmaya satır eklemek ya da bir satırı başka firmaya taşımak da engellenir. `Tenants` tablosunda kullanıcı yalnızca kendi firmasını görür.
 - **Kısıtlı rol** (`esenn_app`): süper kullanıcı değil, RLS'i atlayamaz. Oturum açmış her istek bağlantıyı bu role geçirir (`TenantRlsInterceptor`). Docker'daki veritabanı kullanıcısı süper kullanıcıdır ve süper kullanıcılar RLS'e takılmaz; rol geçişi olmasaydı politika kâğıt üzerinde kalırdı.
 - **Yeni tablolar otomatik korunur:** politikalar her açılışta yeniden uygulanır. `TenantId` sütunu olan her yeni tablo, kimsenin hatırlamasına gerek kalmadan korunur. Smoke testi korumasız tablo kalırsa hata verir.
+- **RAG servisinin tabloları da korunur:** `rag_chunks`, `rag_tickets`, `rag_clusters` ve `rag_query_log` aynı politikayı taşır; servis sorgularını `esenn_app` rolü ve doğrulanmış firma kimliğiyle yapar. İndeksleme gibi bakım işleri servisin kendi rolüyle çalışır.
 - **Bağlantı havuzu güvenli:** her bağlantı açılışında rol ve firma yeniden yazılır; havuzdan gelen bir bağlantı önceki isteğin firmasını taşıyamaz.
 
 - **Performans notu:** RLS açıkken PostgreSQL, "leakproof" olmayan işleçlerde (dizi `@>` gibi) indeks kullanmaz ve tabloyu tarar. Böyle bir sorgu yazarken kısmi indeks kullanın; örnek: `IX_Tickets_TenantId_Takipcili` (docs/YUK-TESTI.md).

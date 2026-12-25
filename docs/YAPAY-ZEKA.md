@@ -7,12 +7,12 @@ Hepsi yerel modellerle (Ollama: `bge-m3`, `qwen2.5:3b`) çalışır; veri dışa
 İstek `{tenant_id, days, min_size=4, min_people=3}`.
 
 1. Firmanın son N gündeki talepleri alınır (birleştirilmiş ve saklama süresi dolmuş olanlar hariç). `tenant_id` zorunludur ve her sorguda süzgeçtir.
-2. `bge-m3` vektörleri **ortalama bağlantılı kümeleme** ile gruplanır; küme içi ortalama benzerlik `RECUR_THRESHOLD` (0,64) altına inecekse birleştirilmez. Benzemeyen talepler hiçbir kümeye girmez.
+2. `bge-m3` vektörleri **ortalama bağlantılı kümeleme** ile gruplanır; hata kodları farklı iki talebin benzerliği 0,20, kategorileri farklıysa 0,03 düşürülür; küme içi ortalama benzerlik `RECUR_THRESHOLD` (0,64) altına inecekse birleştirilmez. Benzemeyen talepler hiçbir kümeye girmez.
 3. Kümenin merkezine en yakın 5 talepten dil modeli kısa ad üretir. Addaki her kelime taleplerde geçmiyorsa ad atılır, sık geçen kelimelerden ad yapılır.
 4. Küme kimliği `rag_clusters` tablosunda saklanır. Üyelerin yarıdan fazlası ortaksa aynı kümedir: `is_new` yalnızca ilk 24 saat doğrudur, ad her gün değişmez.
 5. Bir Olay'a ya da Problem'e bağlı talepler `linked_ticket_ids`'dedir. Geriye yeterli yeni talep kalmıyorsa küme `known_clusters`'a düşer.
 
-Her kümede: `id, title, ticket_ids, linked_ticket_ids, is_new, first_seen, count, people, departments, first, last, this_week, last_week, trend, avg_resolution_hours, common_steps, sample_ids, similarity`. Metinler `pii.mask`'ten geçer.
+Her kümede: `id, title, ticket_ids, linked_ticket_ids, is_new, first_seen, count, people, departments, first, last, this_week, last_week, trend, avg_resolution_hours, common_steps, sample_ids, similarity, weekly, spike, evidence`. `weekly` son 8 haftanın sayıları, `spike` son haftanın önceki ortalamaya oranı (artış yoksa `null`), `evidence` ortak hata kodları ve kelimelerdir. Metinler `pii.mask`'ten geçer.
 
 Sonuç 5 dakika önbellektedir. Her gece 03.00'te (Türkiye) kümeler, adlar ve öneriler önceden hesaplanır. Gündüz ilk istekte ad üretimine en çok 8 saniye ayrılır, kalanı arka planda tamamlanır (backend 20 saniye bekler).
 
