@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Platform.Domain;
 using Platform.Infrastructure;
@@ -18,7 +19,9 @@ public static class Recurring
         DateTime? ResolvedAt, string? ResolutionNote);
 
     public record Candidate(string Title, string Category, List<Guid> TicketIds, int People, string[] Departments, DateTime First, DateTime Last,
-        int ThisWeek, int LastWeek, double? AvgResolutionHours, string[] ResolutionNotes, string Mode);
+        int ThisWeek, int LastWeek, double? AvgResolutionHours, string[] ResolutionNotes, string Mode,
+        int[] Weekly, double? Spike, CodeCount[] ErrorCodes, string[] CommonTerms, int Resolved);
+    public record CodeCount(string Code, int Count);
 
     // Saf gruplama (test edilebilir)
     public static List<List<TicketLite>> Group(IReadOnlyList<TicketLite> tickets) =>
@@ -41,8 +44,43 @@ public static class Recurring
             g.Count(t => t.CreatedAt >= weekAgo), g.Count(t => t.CreatedAt < weekAgo && t.CreatedAt >= weekAgo.AddDays(-7)),
             hours.Count == 0 ? null : Math.Round(hours.Average(), 1),
             g.Where(t => !string.IsNullOrWhiteSpace(t.ResolutionNote)).Select(t => t.ResolutionNote!.Trim()).Distinct().Take(3).ToArray(),
-            mode);
+            mode, Weekly(g, now), Spike(Weekly(g, now)), ErrorCodes(g), CommonTerms(g), g.Count(t => t.ResolvedAt is not null));
     }
+
+    // Son 8 haftanın talep sayıları, eskiden yeniye; son eleman son 7 gündür
+    public static int[] Weekly(IEnumerable<TicketLite> g, DateTime now, int weeks = 8)
+    {
+        var r = new int[weeks];
+        foreach (var t in g)
+        {
+            var n = (int)Math.Floor((now - t.CreatedAt).TotalDays / 7);
+            if (n >= 0 && n < weeks) r[weeks - 1 - n]++;
+        }
+        return r;
+    }
+
+    // Son hafta en az 3 talep ve sorunun görüldüğü önceki haftaların ortalamasının en az iki katı: artış katsayısı. Yoksa null.
+    public static double? Spike(int[] weekly)
+    {
+        var past = weekly[..^1].SkipWhile(x => x == 0).ToList();
+        if (past.Count == 0 || weekly[^1] < 3) return null;
+        var ratio = weekly[^1] / Math.Max(past.Average(), 0.5);
+        return ratio >= 2 ? Math.Round(ratio, 1) : null;
+    }
+
+    private static readonly Regex Code = new(@"\b(0x[0-9a-f]{4,8})\b|\b(\p{L}{2,6}-\d{3,5})\b|\bhata(?:sı)?(?:\s+kodu)?\s*[:#]?\s*(\d{3,5})\b|\b(\d{3,5})\s+(?:nolu\s+|numaralı\s+)?(?:hata|kodu)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+
+    public static string[] CodesIn(string text) => Code.Matches(text)
+        .Select(m => m.Groups.Values.Skip(1).First(x => x.Success).Value.ToUpperInvariant().Replace("0X", "0x")).Distinct().ToArray();
+
+    public static CodeCount[] ErrorCodes(IEnumerable<TicketLite> g) => g.SelectMany(t => CodesIn($"{t.Title}\n{TextUtil.Snip(t.Description, 4000)}"))
+        .GroupBy(c => c).Select(x => new CodeCount(x.Key, x.Count())).OrderByDescending(x => x.Count).ThenBy(x => x.Code).Take(5).ToArray();
+
+    // Başlıkların en az yarısında geçen kelimeler: "neden aynı sorun?" sorusunun kısa cevabı
+    public static string[] CommonTerms(List<TicketLite> g) => g.SelectMany(t => TextSim.Words(t.Title).DistinctBy(TextSim.Stem))
+        .GroupBy(TextSim.Stem).Where(x => x.Count() * 2 >= g.Count).OrderByDescending(x => x.Count()).Take(5)
+        .Select(x => x.GroupBy(w => w).OrderByDescending(w => w.Count()).First().Key).ToArray();
 
     public static async Task<List<Candidate>> FindAsync(AppDbContext db, IHttpClientFactory http, IConfiguration cfg, Guid tenantId, int days, CancellationToken ct = default)
     {

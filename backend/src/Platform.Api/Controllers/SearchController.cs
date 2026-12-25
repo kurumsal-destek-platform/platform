@@ -32,7 +32,7 @@ public class SearchController : ApiControllerBase
         if (!IsSupport) ticketQuery = ticketQuery.Where(t => t.ReporterId == Me || t.AssigneeId == Me);
         var tickets = await ticketQuery.OrderByDescending(t => t.CreatedAt).Take(5).ToListAsync();
 
-        var articles = await Db.Articles
+        var articles = await VisibleArticles
             .Where(a => a.Published && (EF.Functions.ILike(a.Title, like) || EF.Functions.ILike(a.Body, like)))
             .Take(5).ToListAsync();
 

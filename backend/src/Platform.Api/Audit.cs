@@ -69,6 +69,10 @@ public class AuditFilter : IAsyncActionFilter
         (new(@"^POST /api/incidents/[^/]+/resolve$"), "Büyük olayı çözdü"),
         (new(@"^PUT /api/settings$"), "SLA ve firma ayarlarını değiştirdi"),
         (new(@"^POST /api/kb/import$"), "Doküman içe aktardı"),
+        (new(@"^POST /api/kb/documents$"), "Bilgi bankasına belge yükledi"),
+        (new(@"^PUT /api/kb/documents/[^/]+$"), "Belgenin yeni sürümünü yükledi"),
+        (new(@"^DELETE /api/kb/documents/[^/]+$"), "Belgeyi sildi (bölümleri arşive kaldırdı)"),
+        (new(@"^DELETE /api/assistant/conversations/[^/]+$"), "Asistan sohbetini sildi"),
         (new(@"^POST /api/kb/articles/[^/]+/publish"), "Makale yayın durumunu değiştirdi"),
         (new(@"^POST /api/kb/articles/[^/]+/revisions/\d+/restore$"), "Makalenin eski sürümünü geri yükledi"),
         (new(@"^DELETE /api/kb/articles/[^/]+$"), "Makaleyi sildi (arşive kaldırdı)"),
@@ -81,7 +85,7 @@ public class AuditFilter : IAsyncActionFilter
     };
 
     // Çok sık ve düşük değerli işlemler: kayıt şişmesin
-    private static readonly Regex Skip = new(@"^/api/(notifications|kb/feedback|ocr|kb/import/preview|tickets/[^/]+/reply-draft|insights/knowledge-gaps/draft|auth/(check-token|forgot-password|resend-verification|me/appearance|refresh))");
+    private static readonly Regex Skip = new(@"^/api/(notifications|kb/feedback|ocr|kb/import/preview|tickets/search/semantic|tickets/[^/]+/reply-draft|insights/knowledge-gaps/draft|auth/(check-token|forgot-password|resend-verification|me/appearance|refresh))");
 
     public static string Describe(string method, string path)
     {

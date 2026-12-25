@@ -54,6 +54,7 @@ public class ProblemsController : ApiControllerBase
             c.Title, c.Category, count = c.TicketIds.Count, c.People, c.Departments, c.First, c.Last, c.ThisWeek, c.LastWeek,
             trend = c.ThisWeek > c.LastWeek ? "up" : c.ThisWeek < c.LastWeek ? "down" : "flat",
             c.AvgResolutionHours, c.ResolutionNotes, c.Mode, ticketIds = c.TicketIds,
+            c.Weekly, c.Spike, evidence = new { c.ErrorCodes, c.CommonTerms, c.Resolved },
             // Kaba maliyet: her talep bir destek emeği. Problemi çözmek bu tekrarı durdurur.
             sample = c.TicketIds.Take(5).Select(id => titles.TryGetValue(id, out var t) ? new { t.Id, t.Title, t.Status } : null),
         }));
