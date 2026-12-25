@@ -2,7 +2,7 @@
 
 **Soru:** ESENN, 1.500 çalışanlı ve 2 yıllık geçmişi (100.000 talep) olan bir firmada, aynı anda 200 kişi kullanırken hızlı kalıyor mu?
 
-**Kısa cevap:** İlk ölçümde **hayır**: 50 kullanıcıda bile isteklerin %5'i 14 saniyeden uzun sürdü, 200 kullanıcıda istekler zaman aşımına uğradı. Test iki gerçek darboğazı gösterdi. Bunlar düzeltildikten sonra 200 eşzamanlı kullanıcıda isteklerin %95'i **262 ms** altında, hata oranı **%0** ve kapasite **saniyede 158 istek**.
+**Kısa cevap:** İlk ölçümde **hayır**: 50 kullanıcıda bile isteklerin %5'i 14 saniyeden uzun sürdü, 200 kullanıcıda istekler zaman aşımına uğradı. Test iki gerçek darboğazı gösterdi. Bunlar düzeltildikten sonra 200 eşzamanlı kullanıcıda isteklerin %95'i **262 ms** altında, hata oranı **%0** ve kapasite **saniyede 158 istek**. Sonradan eklenen satır düzeyi güvenlik yeni bir yavaşlama getirdi; o da düzeltildi ve 10 dakikalık son koşuda p95 **15 ms** ölçüldü ([ayrıntı](#yol-haritası-ölçümü-200-kullanıcı-10-dakika)).
 
 ![p95 yanıt süresi: üç ölçüm](yuk-testi/p95-olcumler.png)
 
@@ -99,7 +99,8 @@ Aynı veri, aynı yük (100 kullanıcı). Tek fark: talep tablosundaki 4 indeks 
 
 - Sorunları **ölçmeden bulamazdık**: demo verisinde (birkaç yüz talep) her şey hızlıydı. Darboğazlar ancak gerçekçi veri hacminde ortaya çıktı.
 - En büyük kazanç **veriyi belleğe çekmemekten** geldi (hesabı veritabanına yaptırmak, sayfalamak). İndeksler ikinci sırada, ama tek başına yaklaşık 16 kat fark yaratıyor.
-- Kalan en yavaş ekran gösterge paneli (p95 ~950 ms, hedefin hemen altında). Sonraki adım: proje ve iş öğesi özetlerini de veritabanına taşımak.
+- 3. ölçümde en yavaş ekran gösterge paneliydi (p95 ~950 ms); sonradan 10 sn önbelleğe alındı.
+- **Güvenlik değişikliğinden sonra da yük testi gerekir:** satır düzeyi güvenlik doğru çalışıyordu ama bir indeksi sessizce devre dışı bırakmıştı.
 
 ## Yol haritası ölçümü: 200 kullanıcı, 10 dakika
 
@@ -113,12 +114,40 @@ Yukarıdaki üç ölçüm 90 saniyelikti ve giriş, mesaj, asistan içermiyordu.
 
 Hedef: asistan hariç p95 < 500 ms, hata < %1.
 
-**10 dakikalık, 100.000 talepli koşu henüz yapılmadı.** Senaryo 22 Aralık 2026'da geliştirme bilgisayarında kısa koşularla doğrulandı (yalnızca demo verisi, yaklaşık 270 talep; hedefin kanıtı sayılmaz):
+**Sonuç (25 Aralık 2026): hedef tuttu.** 100.205 talep, 200 eşzamanlı kullanıcı, 10 dakika, 123.396 istek: p95 **15 ms**, hata **%0**. Hedefe üçüncü koşuda ulaşıldı; ilk iki koşu iki gerçek sorunu gösterdi:
+
+| Koşu | İstek | Medyan | p95 | p99 | Hata | Hedef |
+|---|---:|---:|---:|---:|---:|---|
+| 1. Değişiklik öncesi | 94.989 | 156 ms | 989 ms | 1.723 ms | %0 | Tutmadı; koşudan sonraki veritabanı adımı da hata verdi |
+| 2. Bağlantı havuzu sınırı, gösterge paneli önbelleği, 20 çalışan hesabı | 85.112 | 240 ms | 1.378 ms | 1.919 ms | %0 | Tutmadı |
+| 3. Takipçi indeksi, kuyruk sayıları önbelleği | 123.396 | 5 ms | **15 ms** | 24 ms | %0 | **Tuttu** |
+
+Bulunan sorunlar:
+
+1. **Satır düzeyi güvenlik bir indeksi devre dışı bırakmıştı.** Firma ayrımı veritabanına taşınınca (docs/RLS.md) PostgreSQL, "takip ettiklerim" sorgusunda dizi indeksini kullanamaz oldu: dizi karşılaştırma işleci (`@>`) "leakproof" sayılmadığı için güvenlik koşulundan önce çalıştırılmıyor. Her "taleplerim" isteği 100.000 satırı tarıyordu. Çözüm, güvenliği gevşetmeden, yalnızca takipçisi olan talepleri tutan kısmi indeks oldu. Aynı veride sorgu 24 ms'den 0,03 ms'ye indi.
+2. **API veritabanı bağlantılarının tamamını alabiliyordu.** PostgreSQL 100 bağlantı kabul eder, API'nin havuz sınırı da 100'dü. Bağlantılar dolunca yedekleme ve yapay zekâ servisi bağlanamaz. 1. koşudaki hatanın olası nedeni budur (aynı hata yerelde bağlantılar doldurularak üretildi). Havuz 70 ile sınırlandı.
+
+3. koşuda işlem bazında:
+
+| İşlem | Medyan | p95 | p99 |
+|---|---:|---:|---:|
+| Çalışan: kendi talepleri | 6 ms | 10 ms | 15 ms |
+| Çalışan: bilgi bankası araması | 4 ms | 7 ms | 11 ms |
+| Çalışan: yeni talep açma | 19 ms | 31 ms | 39 ms |
+| Destek: açık talep kuyruğu | 5 ms | 18 ms | 24 ms |
+| Destek: talep detayı | 3 ms | 5 ms | 9 ms |
+| Destek: talebe mesaj | 6 ms | 12 ms | 18 ms |
+| Yönetici: gösterge paneli | 2 ms | 5 ms | 27 ms |
+| Yönetici: SLA raporu | 5 ms | 9 ms | 16 ms |
+| Giriş | 74 ms | 86 ms | 97 ms |
+
+Sınırlar: GitHub her koşuya farklı işlemcili bir makine verebilir ve model kaydedilmedi; koşular arasındaki farkın bir kısmı makineden gelebilir. Koşular arasında test senaryosu da değişti (çalışan hesabı 3'ten 20'ye çıktı). Asistan bu koşularda kapalıydı (GitHub makinesinde Ollama yok).
+
+Asistanlı kısa koşu, geliştirme bilgisayarında (22 Aralık 2026, yalnızca demo verisi, yaklaşık 270 talep):
 
 | Koşu | İstek | p95 (asistan hariç) | Hata | Giriş p95 | Mesaj p95 | Asistan p95 |
 |---|---:|---:|---:|---:|---:|---:|
 | 20 kullanıcı, 60 sn, `ASISTAN=0.02` | 1.541 | 40 ms | %0 | 122 ms | 38 ms | 2,8 sn |
-| 200 kullanıcı, 60 sn, asistan kapalı | 15.842 | 36 ms | %0 | 127 ms | 41 ms | – |
 
 Çalıştırmak için: Actions → **yük testi** → süre `10m`, kullanıcı seviyeleri `200`. Yerelde: `SURE=10m SEVIYELER="200" ASISTAN=0.01 bash loadtest/calistir.sh`.
 

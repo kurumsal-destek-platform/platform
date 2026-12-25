@@ -28,6 +28,8 @@ Bu, güvenlikte **derinlemesine savunma** (defense in depth) ilkesidir: bir katm
 - **Yeni tablolar otomatik korunur:** politikalar her açılışta yeniden uygulanır. `TenantId` sütunu olan her yeni tablo, kimsenin hatırlamasına gerek kalmadan korunur. Smoke testi korumasız tablo kalırsa hata verir.
 - **Bağlantı havuzu güvenli:** her bağlantı açılışında rol ve firma yeniden yazılır; havuzdan gelen bir bağlantı önceki isteğin firmasını taşıyamaz.
 
+- **Performans notu:** RLS açıkken PostgreSQL, "leakproof" olmayan işleçlerde (dizi `@>` gibi) indeks kullanmaz ve tabloyu tarar. Böyle bir sorgu yazarken kısmi indeks kullanın; örnek: `IX_Tickets_TenantId_Takipcili` (docs/YUK-TESTI.md).
+
 ## Sistem kapsamı (bilinçli istisnalar)
 
 Bazı işler firma bilmeden çalışmak zorundadır ve kendi rolüyle (RLS'siz) bağlanır:
