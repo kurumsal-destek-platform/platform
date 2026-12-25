@@ -50,7 +50,7 @@ MAILPIT_AUTH=<kullanıcı:şifre>   # Mailpit kullanılıyorsa
 | TC kimlik no | 11 hane + TC algoritması (rastgele sayılar yakalanmaz) | `•••••••••46` |
 | Kart numarası | 13–19 hane + Luhn kontrolü | `•••• •••• •••• 1111` |
 | IBAN | Ülke kodu + mod-97 kontrolü | `TR•• •••• … 1326` |
-| Şifre | "şifre:", "parola=", "şifrem Abc123" gibi kalıplar ("şifremi unuttum" yakalanmaz) | `[gizlendi]` |
+| Şifre | "şifre:", "parola=", "şifrem Abc123" gibi kalıplar ("şifremi unuttum" ve "şifresi gerekmez." yakalanmaz) | `[gizlendi]` |
 | Telefon | Türkiye cep numarası | Gizlenmez, yazarken bilgi verilir (geri arama için gerekir) |
 
 - **Nerede:** talep başlığı/açıklaması, mesajlar, çözüm notu, e-postayla gelen talepler, iş kayıtları ve yorumları, bilgi bankası makaleleri, asistan soruları.

@@ -22,8 +22,9 @@ public static class PiiShield
     private static readonly Regex CardRe = new(@"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])", RegexOptions.Compiled);
     private static readonly Regex IbanRe = new(@"\b[A-Z]{2}\d{2} ?[A-Z0-9]{4}(?: ?\d{4}){2,7}(?: ?\d{1,3})?\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     // "şifre: X", "parola = X", "password: X" → değer; "şifrem Abc123" → sadece rakam/simge içeren değer ("şifrem çalışmıyor" yakalanmaz)
+    // Cümle sonundaki nokta/soru işareti simge sayılmaz ("şifresi gerekmez."), süre ve uzunluk da şifre değildir ("şifre 180 günde bir")
     private static readonly Regex PwdRe = new(
-        @"(?<k>\b(?:şifre(?:si|m|miz)?|parola(?:sı|m)?|password|passwd|pwd|pin(?: kodu?)?)\b)\s*(?:[:=]\s*|(?:de|da|ise|şu|is)?\s+(?=\S*[\d!@#$%^&*.?_+-]))(?<v>[^\s,;]{3,64})",
+        @"(?<k>\b(?:şifre(?:si|m|miz)?|parola(?:sı|m)?|password|passwd|pwd|pin(?: kodu?)?)\b)\s*(?:[:=]\s*|(?:de|da|ise|şu|is)?\s+(?!(?:e-posta|wi-fi)[^\W\d_]*[.?]?(?:\s|$)|\d{3}\s+(?:gün|hafta|ay|yıl|saat|dakika|saniye|karakter|hane|kez|kere|defa))(?=\S*(?:[\d!@#$%^&*_+]|[.?-]\w)))(?<v>[^\s,;]{3,64})",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex PhoneRe = new(@"(?<!\d)(?:\+?90[\s-]?|0)?\(?5\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)", RegexOptions.Compiled);
 

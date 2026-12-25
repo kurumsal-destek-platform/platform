@@ -40,5 +40,31 @@ public class PiiShieldTests
         Assert.Equal(1, s.Counts[PiiShield.Card]);
     }
 
+    // Kural RAG tarafındaki pii.py ile aynıdır; örnekler tests/test_pii.py ile birlikte güncellenir
+    [Theory]
+    [InlineData("Yönetici şifresi gerekmez.")]
+    [InlineData("Kullanıcı adı ya da şifre yanlıştır. Portaldan yenileyin.")]
+    [InlineData("Şifrem neden çalışmıyor?")]
+    [InlineData("Şifre 180 günde bir değiştirilir.")]
+    [InlineData("Parola 128 karakter olabilir.")]
+    [InlineData("Yeni şifre belirleyin...")]
+    [InlineData("Yeni şifre e-postayla gelir.")]
+    [InlineData("Misafir şifresi Wi-Fi ekranında yazar.")]
+    public void ZararsizCumleGizlenmez(string text) => Assert.Equal(text, M(text));
+
+    [Theory]
+    [InlineData("şifrem Abc123.", "Abc123")]
+    [InlineData("şifre Yaz2024! çalışmıyor", "Yaz2024")]
+    [InlineData("parola gizli.kelime", "gizli.kelime")]
+    [InlineData("yönetici şifresi 'Delta-Root'.", "Delta-Root")]
+    [InlineData("şifre: gerekmez.", "gerekmez")]
+    [InlineData("pin 482913", "482913")]
+    [InlineData("PIN kodu 180", "180")]
+    [InlineData("şifre de Kedi_99", "Kedi_99")]
+    [InlineData("şifrem Kedicik!", "Kedicik")]
+    [InlineData("şifrem e-posta123", "posta123")]
+    [InlineData("şifre wi-fi!2024", "2024")]
+    public void GercekSifreGizlenir(string text, string secret) => Assert.DoesNotContain(secret, M(text));
+
     [Fact] public void NullGuvenli() => Assert.Equal("", M(null!));
 }

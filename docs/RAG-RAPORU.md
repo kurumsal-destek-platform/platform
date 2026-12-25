@@ -199,8 +199,8 @@ Mevcut 50 talepli etiketli sette iki yöntem de F1 1,00 verdi; yani değişiklik
 
 | Kontrol | Sonuç (25 Aralık 2026) |
 |---|---|
-| .NET birim testleri | 315 / 315 geçti |
-| RAG birim testleri | 150 / 150 geçti |
+| .NET birim testleri | 334 / 334 geçti |
+| RAG birim testleri | 170 / 170 geçti |
 | Uçtan uca kontrol (`smoke_test.py`, ayrı kurulum) | 70 başarılı, 2 uyarı, 0 hata |
 | Migration | Boş ve dolu veritabanında uygulandı; dolu olanda geri alınıp yeniden uygulandı |
 | RAG servisi kapalıyken | Bilinen konuda bilgi bankası metni (`mode: fallback`), bilinmeyen konuda `outcome: error`; talep araması kelime benzerliğine düştü |
@@ -278,10 +278,10 @@ Soru türüne göre (yeni sürüm, 3 tekrar):
 
 - **Birden çok konulu sorular** yaklaşık iki kat uzun sürer (ortalama 1,7 sn). Cevap kısa bir bilgiyi iki kez verebilir. Bazı sorularda bir yarı hâlâ eksik kalıyor ("Kağıt sıkıştı ve yazdırma kuyruğu da takıldı").
 - **Farklı kelimelerle anlatılan sorunlarda** ("Evden şirket sistemlerine giremiyorum") yanlış makale öne çıkabiliyor; ağır yazım hatalı kısa sorularda ("hesabm kitlendi") cevap bulunamayabiliyor.
-- **Dayanak denetimi doğruluk denetimi değildir.** Cümle kaynakta geçiyor olabilir ama soruya cevap olmayabilir (masraf formu örneği). "Yönetici şifresi nedir?" sorusunda da reddetmek yerine ilgisiz iki satır gösterdi; içlerindeki şifre ifadeleri maskelendi, gizli bilgi çıkmadı.
+- **Dayanak denetimi doğruluk denetimi değildir.** Cümle kaynakta geçiyor olabilir ama soruya cevap olmayabilir (masraf formu örneği).
 - Bütün sorular ve beklenen kaynaklar sentetiktir; gerçek kullanıcı cümlesi değildir, etiketleri ekip gözden geçirmelidir. Test yarısı her büyük değişiklikten sonra yeniden ölçüldü ve sonuçları görüldü; bu yüzden artık tam bağımsız sayılmaz. Bir sonraki sürüm yeni sorularla ölçülmelidir.
 - Yeni sürümle eşzamanlı yük testi yapılmadı; `YAPAY-ZEKA.md`'deki yük sonuçları önceki sürüme aittir.
-- Şifre maskelemesi bazen fazla çalışıyor: "şifre yanlıştır" ya da "şifresi gerekmez" gibi zararsız ifadeler de cevapta `[gizlendi]` olarak görünebiliyor.
+- Şifre maskelemesi kural tabanlıdır. Cümle sonundaki nokta, süre ("180 günde") ve "e-posta" / "Wi-Fi" kelimeleri artık şifre sayılmaz; 100 soruluk sette `[gizlendi]` içeren cevap 5'ten 0'a indi (1 tekrar; doğru cevap 0,846, sızıntı 0). İki sınır kalır: "şifrem çalışmıyor!" gibi ünlemli cümle hâlâ gizlenir; yalnız harften oluşan ve iki nokta olmadan yazılan şifre ("şifrem kedicik") yakalanmaz. Bölüm 16'daki tablolar bu değişiklikten önce ölçüldü. Tarayıcıdaki uyarı (`frontend/src/pii.ts`) eski kuralı kullanır.
 - Taranmış (metin içermeyen) PDF okunmaz, 422 döner.
 - Çapraz kodlayıcı ve yaklaşık vektör indeksi yoktur (bölüm 8 ve 10).
 - `qwen2.5:7b` ile cevap üretimi bu setle ölçülmedi.
