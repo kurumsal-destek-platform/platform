@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Avatar, Box, Button, Card, Chip, CircularProgress, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import SendIcon from "@mui/icons-material/Send";
 import AiIcon from "@mui/icons-material/AutoAwesome";
@@ -10,6 +10,7 @@ import { api, errorMessage, type AskResponse } from "../api";
 import { useAuth } from "../auth";
 import { buildHistory, transcript, type ChatMsg } from "../helpers";
 import SourceDialog from "../components/SourceDialog";
+import { PageHeader } from "../components/ui";
 
 interface Msg extends ChatMsg { res?: AskResponse; rated?: "yes" | "no" }
 
@@ -49,7 +50,7 @@ export default function AssistantPage() {
       const r = (await api.post<AskResponse>("/api/assistant/ask", { question, history }, { timeout: 60000 })).data;
       setMsgs((m) => [...m, {
         role: "bot", res: r, question, answered: r.answered,
-        text: r.answered ? r.answer ?? "" : r.message ?? "Bu konuda bilgim yok, ticket açabilirsiniz.",
+        text: r.answered ? r.answer ?? "" : r.message ?? "Bu konuda bilgim yok, talep açabilirsiniz.",
       }]);
     } catch (e) {
       setMsgs((m) => [...m, { role: "bot", text: `Hata: ${errorMessage(e)}` }]);
@@ -58,6 +59,16 @@ export default function AssistantPage() {
       inputRef.current?.focus();
     }
   };
+
+  // Ana sayfadaki kutudan gelindiyse soru hemen sorulur (yenileyince tekrar sorulmaz)
+  const incoming = (useLocation().state as { question?: string } | null)?.question;
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!incoming || asked.current) return;
+    asked.current = true;
+    nav(".", { replace: true, state: null });
+    send(incoming);
+  }, [incoming]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const rate = (i: number, solved: boolean) => {
     const m = msgs[i];
@@ -68,7 +79,7 @@ export default function AssistantPage() {
     if (solved) celebrate();
   };
 
-  // Ticket'a geçerken sohbet açıklamaya eklenir: destek ekibi aynı soruları tekrar sormaz
+  // Talebe geçerken sohbet açıklamaya eklenir: destek ekibi aynı soruları tekrar sormaz
   const openTicket = (question?: string) => nav("/tickets/new", {
     state: { title: question ?? msgs.filter((m) => m.role === "user").at(-1)?.text ?? "", description: transcript(msgs) },
   });
@@ -77,12 +88,9 @@ export default function AssistantPage() {
   const started = msgs.length > 1;
 
   return (
-    <Box sx={{ maxWidth: 820, display: "flex", flexDirection: "column", height: { xs: "calc(100dvh - 104px)", md: "calc(100vh - 120px)" } }}>
-      <Stack direction="row" sx={{ alignItems: "center", mb: 2 }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, flex: 1 }}>Asistan</Typography>
-        {started && <Button size="small" startIcon={<RestartIcon />} onClick={reset} disabled={busy}>Yeni sohbet</Button>}
-      </Stack>
-      <Card variant="outlined" sx={{ flex: 1, overflowY: "auto", p: { xs: 1.5, sm: 2 } }} aria-live="polite">
+    <Box sx={{ maxWidth: 820, display: "flex", flexDirection: "column", height: { xs: "calc(100dvh - 168px)", md: "calc(100vh - 126px)" } }}>
+      <PageHeader title="Asistana sor" description="Cevaplar şirketinizin bilgi bankasından gelir ve kaynağını gösterir." actions={started && <Button startIcon={<RestartIcon />} onClick={reset} disabled={busy}>Yeni sohbet</Button>} />
+      <Card sx={{ flex: 1, overflowY: "auto", p: { xs: 1.5, sm: 2 } }} aria-live="polite" tabIndex={0} aria-label="Sohbet">
         <Stack spacing={2}>
           {msgs.map((m, i) => (
             <Stack key={i} direction="row" spacing={1.5} sx={{ justifyContent: m.role === "user" ? "flex-end" : "flex-start" }}>
@@ -109,21 +117,21 @@ export default function AssistantPage() {
                 {m.res?.answered && !m.rated && (
                   <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: "center", flexWrap: "wrap", rowGap: 0.5 }}>
                     <Typography variant="caption" color="text.secondary">İşe yaradı mı?</Typography>
-                    <Button size="small" variant="outlined" color="success" onClick={() => rate(i, true)}>👍 Evet, çözüldü</Button>
-                    <Button size="small" onClick={() => rate(i, false)}>👎 Olmadı</Button>
+                    <Button size="small" variant="outlined" color="success" onClick={() => rate(i, true)}>Evet, çözüldü</Button>
+                    <Button size="small" onClick={() => rate(i, false)}>Olmadı</Button>
                   </Stack>
                 )}
-                {m.rated === "yes" && <Typography variant="caption" color="success.main" sx={{ display: "block", mt: 1 }}>Harika, ticket açmanıza gerek kalmadı. 🎉</Typography>}
+                {m.rated === "yes" && <Typography variant="caption" color="success.main" sx={{ display: "block", mt: 1 }}>Harika, talep açmanıza gerek kalmadı.</Typography>}
                 {m.rated === "no" && (
                   <Box sx={{ mt: 1 }}>
                     <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.5 }}>
-                      Geri bildiriminiz kaydedildi. Sorunuzu biraz daha açabilir ya da ticket açabilirsiniz.
+                      Geri bildiriminiz kaydedildi. Sorunuzu biraz daha açabilir ya da talep açabilirsiniz.
                     </Typography>
-                    <Button size="small" variant="outlined" onClick={() => openTicket(m.question)}>Ticket aç (sohbet eklenir)</Button>
+                    <Button size="small" variant="outlined" onClick={() => openTicket(m.question)}>Talep aç (sohbet eklenir)</Button>
                   </Box>
                 )}
                 {m.res && !m.res.answered && (
-                  <Button size="small" variant="outlined" sx={{ mt: 1 }} onClick={() => openTicket(m.question)}>Ticket aç (sohbet eklenir)</Button>
+                  <Button size="small" variant="outlined" sx={{ mt: 1 }} onClick={() => openTicket(m.question)}>Talep aç (sohbet eklenir)</Button>
                 )}
               </Box>
             </Stack>

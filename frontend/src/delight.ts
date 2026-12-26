@@ -1,6 +1,6 @@
 import confetti from "canvas-confetti";
 
-// Küçük kutlama: ticket açmadan çözülen sorun, çözülen büyük olay gibi anlarda.
+// Küçük kutlama: talep açmadan çözülen sorun, çözülen büyük olay gibi anlarda.
 // "Hareketi azalt" tercih edilmişse animasyon yapılmaz.
 export function celebrate(strength: "small" | "big" = "small") {
   try {

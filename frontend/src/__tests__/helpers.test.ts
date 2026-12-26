@@ -73,5 +73,5 @@ describe("Otomasyon kuralının cümlesi", () => {
     expect(d.when).toBe('başlık/açıklamada "vpn" veya "uzak bağlantı" geçerse');
     expect(d.then).toBe("Ali Çelik ata, öncelik Yüksek, yöneticilere bildir");
   });
-  it("koşulsuz kural her ticket'a uyar", () => expect(describeRule({ notifyManagers: true }).when).toBe("her yeni ticket'ta"));
+  it("koşulsuz kural her ticket'a uyar", () => expect(describeRule({ notifyManagers: true }).when).toBe("her yeni talepte"));
 });

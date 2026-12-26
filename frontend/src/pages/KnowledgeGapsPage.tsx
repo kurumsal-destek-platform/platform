@@ -2,10 +2,11 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Stack, Typography } from "@mui/material";
-import RadarIcon from "@mui/icons-material/Radar";
 import AutoIcon from "@mui/icons-material/AutoAwesome";
 import QuestionIcon from "@mui/icons-material/HelpOutlined";
 import TicketIcon from "@mui/icons-material/SupportAgentOutlined";
+import { StatCard } from "../components/charts";
+import { EmptyState, ErrorState, PageHeader, PageSkeleton } from "../components/ui";
 import { api, errorMessage, timeAgo, type KnowledgeGap, type KnowledgeGapsResponse } from "../api";
 
 // Bilgi boşluğu radarı: asistanın cevaplayamadığı ve makalesi olmayan konular
@@ -18,50 +19,32 @@ export default function KnowledgeGapsPage() {
 
   return (
     <Box>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <RadarIcon color="primary" />
-        <Typography variant="h5" sx={{ fontWeight: 700 }}>Bilgi boşluğu radarı</Typography>
-      </Stack>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Çalışanların asistana sorup cevap alamadığı konular ve makalesi olmadığı için ticket'a dönüşen sorunlar burada toplanır.
-        Bir tıkla yerel yapay zekâ, ekibin geçmiş çözümlerinden makale taslağı yazar.
-      </Typography>
+      <PageHeader title="Bilgi boşlukları" description="Asistanın cevaplayamadığı ve makalesi olmadığı için talebe dönüşen konular. Tek tıkla geçmiş çözümlerden makale taslağı yazdırın." />
 
       {stats && (
-        <Stack direction="row" spacing={2} sx={{ mb: 3, flexWrap: "wrap", rowGap: 2 }}>
-          <Stat label="Asistana sorulan (60 gün)" value={stats.totalQuestions} />
-          <Stat label="Cevaplanamayan" value={stats.unanswered} color="error.main" />
-          <Stat label="Cevaplama oranı" value={`%${stats.answerRate}`} />
-          <Stat label="Tespit edilen boşluk" value={q.data!.gaps.length} color="warning.main" />
-        </Stack>
+        <Box sx={{ mb: 3, display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" } }}>
+          <StatCard label="Asistana sorulan (60 gün)" value={stats.totalQuestions} />
+          <StatCard label="Cevaplanamayan" value={stats.unanswered} color={stats.unanswered ? "error.main" : undefined} />
+          <StatCard label="Cevaplama oranı" value={`%${stats.answerRate}`} />
+          <StatCard label="Tespit edilen boşluk" value={q.data!.gaps.length} />
+        </Box>
       )}
 
       {q.data && (
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 2 }}>
           {q.data.mode === "semantic"
-            ? "Analiz: anlamsal (yerel yapay zekâ ile ticket'ların bilgi bankasında karşılanıp karşılanmadığı kontrol edildi)"
+            ? "Analiz: anlamsal (yerel yapay zekâ ile taleplerin bilgi bankasında karşılanıp karşılanmadığı kontrol edildi)"
             : "Analiz: güvenli mod (yapay zekâ servisine ulaşılamadı; sadece asistanın cevaplayamadığı sorulara dayanılıyor)"}
         </Typography>
       )}
-      {q.error && <Alert severity="error">{errorMessage(q.error)}</Alert>}
-      {q.isLoading && <CircularProgress />}
-      {q.data?.gaps.length === 0 && <Alert severity="success">Şu an belirgin bir bilgi boşluğu yok. 🎉</Alert>}
+      <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      {q.isLoading && <PageSkeleton />}
+      {q.data?.gaps.length === 0 && <Card><EmptyState title="Belirgin bir bilgi boşluğu yok" body="Çalışanların soruları bilgi bankasında karşılığını buluyor." /></Card>}
 
       <Stack spacing={2}>
         {q.data?.gaps.map((g, i) => <GapCard key={g.topic + i} g={g} rank={i + 1} />)}
       </Stack>
     </Box>
-  );
-}
-
-function Stat({ label, value, color }: { label: string; value: number | string; color?: string }) {
-  return (
-    <Card variant="outlined" sx={{ minWidth: 170 }}>
-      <CardContent sx={{ py: 1.5 }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, color }}>{value}</Typography>
-        <Typography variant="caption" color="text.secondary">{label}</Typography>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -82,7 +65,7 @@ function GapCard({ g, rank }: { g: KnowledgeGap; rank: number }) {
   const heat = g.score >= 8 ? "error" : g.score >= 4 ? "warning" : "info";
 
   return (
-    <Card variant="outlined" sx={{ borderLeft: 4, borderLeftColor: `${heat}.main` }}>
+    <Card sx={{ borderLeft: 4, borderLeftColor: `${heat}.main` }}>
       <CardContent>
         <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -92,7 +75,7 @@ function GapCard({ g, rank }: { g: KnowledgeGap; rank: number }) {
             </Stack>
             <Stack direction="row" spacing={1} sx={{ my: 1, flexWrap: "wrap", rowGap: 0.5 }}>
               {g.questionCount > 0 && <Chip size="small" icon={<QuestionIcon />} label={`${g.questionCount} cevapsız soru`} />}
-              {g.ticketCount > 0 && <Chip size="small" icon={<TicketIcon />} label={`${g.ticketCount} ticket açıldı`} />}
+              {g.ticketCount > 0 && <Chip size="small" icon={<TicketIcon />} label={`${g.ticketCount} talep açıldı`} />}
               <Chip size="small" variant="outlined" label={`${g.affectedUsers} kişi`} />
               {g.supportHours > 0 && <Chip size="small" variant="outlined" label={`${g.supportHours} saat destek emeği`} />}
               {g.hasKnownFix && <Chip size="small" color="success" variant="outlined" label="Bilinen çözüm var" />}
@@ -101,7 +84,7 @@ function GapCard({ g, rank }: { g: KnowledgeGap; rank: number }) {
             <Stack spacing={0.5}>
               {g.samples.map((s) => (
                 <Typography key={s.id} variant="body2" color="text.secondary">
-                  {s.kind === "question" ? "❓" : "🎫"} "{s.text}" <Typography component="span" variant="caption">— {s.userName}</Typography>
+                  {s.kind === "question" ? "Soru:" : "Talep:"} {s.text} <Typography component="span" variant="caption">— {s.userName}</Typography>
                   {s.resolution && <Typography component="span" variant="caption" color="success.main"> · çözüm: {s.resolution}</Typography>}
                 </Typography>
               ))}
@@ -114,7 +97,7 @@ function GapCard({ g, rank }: { g: KnowledgeGap; rank: number }) {
               {draft.isPending ? "Yapay zekâ yazıyor…" : "Makale taslağı yaz"}
             </Button>
             <Typography variant="caption" color="text.secondary" sx={{ textAlign: "center" }}>
-              {g.ticketCount > 0 ? `Yayınlanırsa bu konudaki ticket'lar azalır` : "Asistan bu soruları cevaplayabilir hale gelir"}
+              {g.ticketCount > 0 ? `Yayınlanırsa bu konudaki talepler azalır` : "Asistan bu soruları cevaplayabilir hale gelir"}
             </Typography>
           </Stack>
         </Stack>

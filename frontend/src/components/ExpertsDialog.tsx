@@ -8,7 +8,7 @@ import GroupsIcon from "@mui/icons-material/GroupsOutlined";
 import StarIcon from "@mui/icons-material/StarRounded";
 import { api, ROLE_LABEL, type Expert } from "../api";
 import { avatarColor } from "../theme";
-import { initials } from "./Layout";
+import { initials } from "../people";
 
 const AVAIL: Record<Expert["availability"], { label: string; color: "success" | "warning" | "error" }> = {
   available: { label: "Müsait", color: "success" },

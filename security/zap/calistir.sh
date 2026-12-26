@@ -12,8 +12,9 @@ mkdir -p $OUT && chmod 777 $OUT
 $DC up -d --build
 for i in $(seq 1 60); do curl -fsS http://127.0.0.1:5235/health/ready >/dev/null 2>&1 && break; sleep 5; done
 
-TOKEN=$(curl -fsS http://127.0.0.1:5173/api/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"admin@anka.com","password":"Demo123!"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
+# Token gövdede dönmez (AUTH_BODY_TOKEN=false); httpOnly çerezden okunur
+TOKEN=$(curl -fsS -o /dev/null -c - http://127.0.0.1:5173/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"admin@anka.com","password":"Demo123!"}' | awk '$6=="esenn_at"{print $7}')
 curl -fsS http://127.0.0.1:5173/swagger/v1/swagger.json -o $OUT/swagger-tam.json
 python3 security/zap/kapsam.py $OUT/swagger-tam.json $OUT/openapi.json http://127.0.0.1:5173
 

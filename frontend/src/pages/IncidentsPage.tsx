@@ -9,8 +9,9 @@ import CampaignIcon from "@mui/icons-material/CampaignOutlined";
 import DoneAllIcon from "@mui/icons-material/DoneAll";
 import { celebrate } from "../delight";
 import { api, errorMessage, PRIORITIES, timeAgo, TICKET_STATUSES, type IncidentSuggestion, type IncidentT } from "../api";
+import { PageHeader } from "../components/ui";
 
-// Büyük olaylar: aynı sorun için açılan onlarca ticket'ı tek yerden yönet
+// Büyük olaylar: aynı sorun için açılan onlarca talebi tek yerden yönet
 export default function IncidentsPage() {
   const qc = useQueryClient();
   const [toast, setToast] = useState("");
@@ -36,12 +37,9 @@ export default function IncidentsPage() {
 
   return (
     <Box>
-      <Typography variant="h5" sx={{ fontWeight: 700 }}>Büyük olaylar</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Aynı sorun için açılan ticket'lar yapay zekâ ile fark edilir. Tek olayda birleştirin, çalışanlara "biliniyor" deyin, tek tıkla hepsini çözün.
-      </Typography>
+      <PageHeader title="Büyük olaylar" description="Aynı kesinti için art arda gelen talepler burada fark edilir. Tek olayda birleştirin, etkilenenlere haber verin, hepsini bir kerede çözün." />
 
-      {/* Sistemin fark ettiği ticket selleri */}
+      {/* Sistemin fark ettiği talep selleri */}
       {(suggestions.data?.length ?? 0) > 0 && (
         <Stack spacing={2} sx={{ mb: 4 }}>
           {suggestions.data!.map((s) => (
@@ -53,7 +51,7 @@ export default function IncidentsPage() {
                     <Typography variant="overline" color="warning.main">Olası büyük olay tespit edildi</Typography>
                     <Typography variant="h6">{s.title}</Typography>
                     <Typography variant="body2" color="text.secondary">
-                      {timeAgo(s.firstAt)} başladı · <b>{s.count} benzer ticket</b> · {s.affectedUsers} kişi etkilendi · saatte ~{s.perHour} yeni ticket · {s.category}
+                      {timeAgo(s.firstAt)} başladı · <b>{s.count} benzer talep</b> · {s.affectedUsers} kişi etkilendi · saatte yaklaşık {s.perHour.toLocaleString("tr-TR")} yeni talep · {s.category}
                     </Typography>
                   </Box>
                   <Button variant="contained" color="warning" onClick={() => setCreating(s)}>Tek olayda birleştir</Button>
@@ -71,7 +69,7 @@ export default function IncidentsPage() {
         </Stack>
       )}
       {suggestions.data?.length === 0 && (
-        <Alert severity="success" sx={{ mb: 3 }}>Şu an bir ticket seli görünmüyor. Benzer ticket'lar art arda gelirse burada uyarı çıkar.</Alert>
+        <Alert severity="success" sx={{ mb: 3 }}>Şu an bir talep seli görünmüyor. Benzer talepler art arda gelirse burada uyarı çıkar.</Alert>
       )}
 
       <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>Aktif olaylar ({active.length})</Typography>
@@ -88,9 +86,9 @@ export default function IncidentsPage() {
       )}
 
       <CreateDialog s={creating} onClose={() => setCreating(null)}
-        onDone={(n) => { setCreating(null); refresh(); setToast(`Olay oluşturuldu: ${n} ticket bağlandı, etkilenenlere "sorun biliniyor" bildirimi gitti.`); }} />
+        onDone={(n) => { setCreating(null); refresh(); setToast(`Olay oluşturuldu: ${n} talep bağlandı, etkilenenlere "sorun biliniyor" bildirimi gitti.`); }} />
       <ResolveDialog i={resolving} onClose={() => setResolving(null)}
-        onDone={(r) => { setResolving(null); refresh(); celebrate("big"); setToast(`✔ ${r.resolvedTickets} ticket tek seferde çözüldü, ${r.notifiedUsers} kişiye bildirim gitti.`); }} />
+        onDone={(r) => { setResolving(null); refresh(); celebrate("big"); setToast(`${r.resolvedTickets} talep tek seferde çözüldü, ${r.notifiedUsers} kişiye bildirim gitti.`); }} />
       <Snackbar open={!!toast} autoHideDuration={5000} onClose={() => setToast("")} message={toast} />
     </Box>
   );
@@ -101,7 +99,7 @@ function IncidentCard({ i, onResolve }: { i: IncidentT; onResolve?: () => void }
   const isActive = i.status === "active";
   const pct = i.ticketCount ? Math.round(100 * (i.ticketCount - i.openCount) / i.ticketCount) : 0;
   return (
-    <Card variant="outlined" sx={{ borderLeft: 4, borderLeftColor: isActive ? "error.main" : "success.main" }}>
+    <Card sx={{ borderLeft: 4, borderLeftColor: isActive ? "error.main" : "success.main" }}>
       <CardContent sx={{ pb: "12px !important" }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ alignItems: { sm: "center" } }}>
           {isActive ? <CampaignIcon color="error" /> : <DoneAllIcon color="success" />}
@@ -112,11 +110,11 @@ function IncidentCard({ i, onResolve }: { i: IncidentT; onResolve?: () => void }
               <Chip size="small" variant="outlined" label={PRIORITIES[i.severity] ?? i.severity} />
             </Stack>
             <Typography variant="body2" color="text.secondary">
-              {i.ticketCount} ticket · {i.affectedUsers} kişi etkilendi · sorumlu: {i.ownerName ?? "—"} · {timeAgo(i.createdAt)} açıldı
+              {i.ticketCount} talep · {i.affectedUsers} kişi etkilendi · sorumlu: {i.ownerName ?? "—"} · {timeAgo(i.createdAt)} açıldı
             </Typography>
             {!isActive && i.resolutionNote && <Typography variant="body2" sx={{ mt: 0.5 }}>Çözüm: {i.resolutionNote}</Typography>}
           </Box>
-          <Button size="small" onClick={() => setOpen((o) => !o)}>{open ? "Gizle" : "Ticket'lar"}</Button>
+          <Button size="small" onClick={() => setOpen((o) => !o)}>{open ? "Gizle" : "Talepler"}</Button>
           {isActive && onResolve && (
             <Button variant="contained" color="success" startIcon={<DoneAllIcon />} onClick={onResolve}>Tek tıkla çöz</Button>
           )}
@@ -159,13 +157,13 @@ function CreateDialog({ s, onClose, onDone }: { s: IncidentSuggestion | null; on
         <Stack spacing={2} sx={{ mt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField label="Olay başlığı" value={title} onChange={(e) => setTitle(e.target.value)}
-            helperText="Çalışanlar ticket açarken bu başlığı 'Bu sorun biliniyor' uyarısında görür." />
+            helperText="Çalışanlar talep açarken bu başlığı 'Bu sorun biliniyor' uyarısında görür." />
           <TextField label="Açıklama (isteğe bağlı)" value={description} onChange={(e) => setDescription(e.target.value)} multiline minRows={2}
             placeholder="Ör. VPN sunucusunda kesinti var, ekip inceliyor." />
           <TextField select label="Önem" value={severity} onChange={(e) => setSeverity(e.target.value)}>
             {Object.entries(PRIORITIES).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
           </TextField>
-          <Alert severity="info">{s?.count} ticket bu olaya bağlanacak, "işlemde" durumuna geçecek ve açanlara bildirim gidecek.</Alert>
+          <Alert severity="info">{s?.count} talep bu olaya bağlanacak, "işlemde" durumuna geçecek ve açanlara bildirim gidecek.</Alert>
         </Stack>
       </DialogContent>
       <DialogActions>
@@ -195,7 +193,7 @@ function ResolveDialog({ i, onClose, onDone }: {
           <TextField label="Çözüm notu" value={note} onChange={(e) => setNote(e.target.value)} multiline minRows={3} autoFocus
             placeholder="Ör. VPN sunucusu yeniden başlatıldı, bağlantılar normale döndü. İstemciyi kapatıp açmanız yeterli." />
           <Alert severity="success">
-            Bağlı {i?.openCount} açık ticket bu notla "çözüldü" olacak ve {i?.affectedUsers} kişiye otomatik bildirim gidecek.
+            Bağlı {i?.openCount} açık talep bu notla "çözüldü" olacak ve {i?.affectedUsers} kişiye otomatik bildirim gidecek.
           </Alert>
         </Stack>
       </DialogContent>

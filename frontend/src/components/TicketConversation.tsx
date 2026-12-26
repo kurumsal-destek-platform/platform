@@ -2,14 +2,14 @@ import { CannedMenu } from "./TicketExtras";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Alert, Avatar, Box, Button, Chip, CircularProgress, FormControlLabel, Stack, Switch, Tooltip, Typography,
+  alpha, Alert, Avatar, Box, Button, Chip, CircularProgress, FormControlLabel, Stack, Switch, Tooltip, Typography,
 } from "@mui/material";
 import AutoIcon from "@mui/icons-material/AutoAwesome";
 import SendIcon from "@mui/icons-material/SendRounded";
 import LockIcon from "@mui/icons-material/LockOutlined";
 import SystemIcon from "@mui/icons-material/SettingsSuggestOutlined";
 import { api, errorMessage, timeAgo, type Ticket } from "../api";
-import { initials } from "./Layout";
+import { initials } from "../people";
 import { avatarColor } from "../theme";
 import MentionField, { HighlightMentions } from "./MentionField";
 import PiiNotice from "./PiiNotice";
@@ -17,21 +17,21 @@ import PiiNotice from "./PiiNotice";
 interface Msg { id: string; body: string; internal: boolean; aiAssisted: boolean; createdAt: string; authorId: string; authorName?: string; fromSupport: boolean; system?: boolean }
 interface DraftSource { type: "article" | "ticket"; id: string; title: string; resolution?: string; rating?: number | null }
 
-// Ticket yazışması. Destek ekibi: iç not + "✨ Cevap taslağı" (yerel yapay zekâ)
+// Talep yazışması. Destek ekibi: iç not + "✨ Cevap taslağı" (yerel yapay zekâ)
 export default function TicketConversation({ ticket, isSupport }: { ticket: Ticket; isSupport: boolean }) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const [mentions, setMentions] = useState<string[]>([]);
   const [internal, setInternal] = useState(false);
   const [draft, setDraft] = useState<{ text: string; ai: boolean; sources: DraftSource[] } | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
 
   const msgs = useQuery({
     queryKey: ["ticketMessages", ticket.id],
     queryFn: async () => (await api.get<Msg[]>(`/api/tickets/${ticket.id}/messages`)).data,
     refetchInterval: 20000,
   });
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "nearest" }); }, [msgs.data?.length]);
+  useEffect(() => { const b = boxRef.current; if (b) b.scrollTop = b.scrollHeight; }, [msgs.data?.length]);
 
   const makeDraft = useMutation({
     mutationFn: async () => (await api.post<{ draft: string; aiGenerated: boolean; sources: DraftSource[] }>(
@@ -49,11 +49,11 @@ export default function TicketConversation({ ticket, isSupport }: { ticket: Tick
 
   return (
     <Box>
-      <Typography variant="subtitle2" sx={{ mb: 1 }}>Yazışma</Typography>
-      <Stack spacing={1.25} sx={{ maxHeight: 340, overflowY: "auto", pr: 0.5, mb: 1.5 }}>
+      <Typography variant="subtitle1" component="h3" sx={{ mb: 1 }}>Yazışma</Typography>
+      <Stack ref={boxRef} spacing={1.25} tabIndex={0} role="log" aria-label="Mesajlar" sx={{ maxHeight: 460, overflowY: "auto", pr: 0.5, mb: 1.5 }}>
         {msgs.data?.length === 0 && (
           <Typography variant="body2" color="text.secondary">
-            {isSupport ? "Henüz mesaj yok. ✨ Cevap taslağı ile başlayabilirsiniz." : "Destek ekibi cevap yazdığında burada görünecek."}
+            {isSupport ? "Henüz mesaj yok. “Cevap taslağı” ile başlayabilirsiniz." : "Destek ekibi cevap yazdığında burada görünecek."}
           </Typography>
         )}
         {msgs.data?.map((m) => {
@@ -70,11 +70,11 @@ export default function TicketConversation({ ticket, isSupport }: { ticket: Tick
               <Avatar sx={{ width: 28, height: 28, fontSize: 11, bgcolor: m.fromSupport ? "primary.main" : avatarColor(m.authorName) }}>{initials(m.authorName)}</Avatar>
               <Box sx={{
                 maxWidth: "78%", px: 1.5, py: 1, borderRadius: 2,
-                bgcolor: m.internal ? "warning.light" : mine ? "primary.main" : "action.hover",
-                color: m.internal ? "warning.contrastText" : mine ? "primary.contrastText" : "text.primary",
+                bgcolor: m.internal ? (t) => alpha(t.palette.warning.main, 0.14) : mine ? "primary.main" : "action.hover",
+                color: m.internal ? "text.primary" : mine ? "primary.contrastText" : "text.primary",
                 border: m.internal ? "1px dashed" : "none", borderColor: "warning.main",
               }}>
-                <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", mb: 0.25, opacity: 0.85 }}>
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", mb: 0.25 }}>
                   {m.internal && <LockIcon sx={{ fontSize: 13 }} />}
                   <Typography variant="caption" sx={{ fontWeight: 700 }}>{m.authorName}</Typography>
                   <Typography variant="caption">· {timeAgo(m.createdAt)}{m.internal ? " · iç not" : ""}</Typography>
@@ -85,18 +85,17 @@ export default function TicketConversation({ ticket, isSupport }: { ticket: Tick
             </Stack>
           );
         })}
-        <div ref={endRef} />
       </Stack>
 
       {draft && (
         <Alert severity="info" icon={<AutoIcon />} onClose={() => setDraft(null)} sx={{ mb: 1 }}>
-          {draft.ai ? "Yerel yapay zekâ taslak yazdı" : "Taslak, bilgi bankası ve geçmiş çözümlerden hazırlandı"} — göndermeden önce kontrol edin.
+          {draft.ai ? "Yerel yapay zekâ taslak yazdı" : "Taslak, bilgi bankası ve geçmiş çözümlerden hazırlandı"}, göndermeden önce kontrol edin.
           {draft.sources.length > 0 && (
             <Stack direction="row" spacing={0.5} sx={{ mt: 0.75, flexWrap: "wrap", rowGap: 0.5 }}>
               <Typography variant="caption" sx={{ mr: 0.5 }}>Kaynaklar:</Typography>
               {draft.sources.map((s) => (
                 <Tooltip key={s.id} title={s.type === "ticket" ? `Çözüm: ${s.resolution}${s.rating ? ` (memnuniyet ${s.rating}/5)` : ""}` : "Bilgi bankası makalesi"}>
-                  <Chip size="small" variant="outlined" label={`${s.type === "article" ? "📘" : "🎫"} ${s.title}`} />
+                  <Chip size="small" variant="outlined" label={`${s.type === "article" ? "Makale" : "Talep"}: ${s.title}`} />
                 </Tooltip>
               ))}
             </Stack>

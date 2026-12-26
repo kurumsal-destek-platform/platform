@@ -8,11 +8,12 @@ import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/EditOutlined";
 import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import { api, CATEGORIES, errorMessage, type CannedT } from "../api";
+import { EmptyState, PageHeader } from "../components/ui";
 
 type Form = { id?: string; title: string; body: string; category: string; shared: boolean };
 const EMPTY: Form = { title: "", body: "", category: "", shared: true };
 
-// Hazır yanıtlar: destek ekibinin sık yazdığı cevaplar. Ticket yazışmasında "Hazır yanıt" düğmesiyle eklenir.
+// Hazır yanıtlar: destek ekibinin sık yazdığı cevaplar. Talep yazışmasında "Hazır yanıt" düğmesiyle eklenir.
 export default function CannedPage() {
   const qc = useQueryClient();
   const [edit, setEdit] = useState<Form | null>(null);
@@ -31,17 +32,11 @@ export default function CannedPage() {
 
   return (
     <Box sx={{ maxWidth: 900 }}>
-      <Stack direction="row" sx={{ alignItems: "center", mb: 0.5, gap: 1, flexWrap: "wrap" }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, flex: 1 }}>Hazır yanıtlar</Typography>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setError(""); setEdit(EMPTY); }}>Yeni hazır yanıt</Button>
-      </Stack>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Sık yazdığınız cevapları kaydedin; ticket yazışmasında <b>Hazır yanıt</b> düğmesiyle tek tıkla eklenir.
-        Yer tutucular otomatik dolar: <code>{"{ad}"}</code> çalışanın adı, <code>{"{ticket}"}</code> başlık, <code>{"{benim_adim}"}</code> sizin adınız.
-      </Typography>
+      <PageHeader title="Hazır yanıtlar" description={<>Sık yazdığınız cevapları kaydedin; yazışmada <b>Hazır yanıt</b> düğmesiyle eklenir. Kendiliğinden dolan alanlar: <code>{"{ad}"}</code> çalışanın adı, <code>{"{ticket}"}</code> talebin başlığı, <code>{"{benim_adim}"}</code> sizin adınız.</>}
+        actions={<Button variant="contained" startIcon={<AddIcon />} onClick={() => { setError(""); setEdit(EMPTY); }}>Yeni hazır yanıt</Button>} />
       {list.isLoading && <LinearProgress />}
       {list.error && <Alert severity="error">{errorMessage(list.error)}</Alert>}
-      {list.data?.length === 0 && <Card variant="outlined" sx={{ p: 3, textAlign: "center" }}><Typography color="text.secondary">Henüz hazır yanıt yok.</Typography></Card>}
+      {list.data?.length === 0 && <Card><EmptyState title="Henüz hazır yanıt yok" body="En sık yazdığınız cevabı ekleyerek başlayın." /></Card>}
       <Stack spacing={1.5}>
         {list.data?.map((c) => (
           <Card key={c.id} variant="outlined">

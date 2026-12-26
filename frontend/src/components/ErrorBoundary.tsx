@@ -24,8 +24,7 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (!error) return this.props.children;
     return (
       <Box sx={{ py: this.props.compact ? 3 : 8, px: 2, textAlign: "center", maxWidth: 520, mx: "auto" }}>
-        <Typography sx={{ fontSize: 48 }}>🛠️</Typography>
-        <Typography variant="h6" sx={{ fontWeight: 700, mt: 1 }}>Bu bölüm şu an açılamadı</Typography>
+        <Typography variant="h6" component="h1" sx={{ fontWeight: 700, mt: 1 }}>Bu bölüm şu an açılamadı</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           Beklenmeyen bir hata oluştu. Verileriniz güvende; sayfayı yenilemek genellikle sorunu çözer.
         </Typography>

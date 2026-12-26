@@ -22,7 +22,7 @@ export default function PiiShieldCard({ isAdmin }: { isAdmin: boolean }) {
   const r = report.data;
 
   return (
-    <Card variant="outlined">
+    <Card>
       <CardContent>
         <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.5 }}>
           <ShieldIcon color="primary" />

@@ -16,7 +16,7 @@ const refreshTickets = (qc: ReturnType<typeof useQueryClient>) => {
   qc.invalidateQueries({ queryKey: ["ticket"] });
 };
 
-// Takipçiler: ticket'ı görür ve bildirim alır. Herkes kendini, destek ekibi başkasını ekleyebilir.
+// Takipçiler: talebi görür ve bildirim alır. Herkes kendini, destek ekibi başkasını ekleyebilir.
 export function Watchers({ ticket, isSupport }: { ticket: Ticket; isSupport: boolean }) {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -56,7 +56,7 @@ export function Watchers({ ticket, isSupport }: { ticket: Ticket; isSupport: boo
   );
 }
 
-// Birleştirme: aynı sorun için açılmış başka bir ticket'a taşır (yazışma, ekler, açan kişi takipçi olur)
+// Birleştirme: aynı sorun için açılmış başka bir talebe taşır (yazışma, ekler, açan kişi takipçi olur)
 export function MergeButton({ ticket, onMerged }: { ticket: Ticket; onMerged: (targetId: string) => void }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -77,18 +77,18 @@ export function MergeButton({ ticket, onMerged }: { ticket: Ticket; onMerged: (t
 
   return (
     <>
-      <Button variant="outlined" startIcon={<MergeIcon />} onClick={() => { setOpen(true); setError(""); setTarget(null); }}>Başka ticket ile birleştir</Button>
+      <Button variant="outlined" startIcon={<MergeIcon />} onClick={() => { setOpen(true); setError(""); setTarget(null); }}>Başka talep ile birleştir</Button>
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>Birleştir: "{ticket.title}"</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Aynı sorun için açılmış ana ticket'ı seçin. Bu ticket kapanır; yazışması ve ekleri ana ticket'a taşınır,
-            açan kişi ana ticket'ı takip etmeye başlar.
+            Aynı sorun için açılmış ana talebi seçin. Bu talep kapanır; yazışması ve ekleri ana talebe taşınır,
+            açan kişi ana talebi takip etmeye başlar.
           </Typography>
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-          <TextField fullWidth size="small" label="Açık ticket'larda ara" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <TextField fullWidth size="small" label="Açık taleplerde ara" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           <List dense sx={{ mt: 1, maxHeight: 320, overflowY: "auto" }}>
-            {options.length === 0 && !results.isLoading && <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>Eşleşen açık ticket yok.</Typography>}
+            {options.length === 0 && !results.isLoading && <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>Eşleşen açık talep yok.</Typography>}
             {options.map((t) => (
               <ListItemButton key={t.id} selected={target?.id === t.id} onClick={() => setTarget(t)}>
                 <ListItemText primary={t.title}
@@ -106,7 +106,7 @@ export function MergeButton({ ticket, onMerged }: { ticket: Ticket; onMerged: (t
   );
 }
 
-// Yazışma kutusunun yanındaki "Hazır yanıt" menüsü: seçilen metin ticket'a göre doldurulup kutuya eklenir
+// Yazışma kutusunun yanındaki "Hazır yanıt" menüsü: seçilen metin talebe göre doldurulup kutuya eklenir
 export function CannedMenu({ ticketId, onInsert }: { ticketId: string; onInsert: (text: string) => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const list = useQuery({ queryKey: ["canned"], enabled: !!anchor, queryFn: async () => (await api.get<CannedT[]>("/api/canned-responses")).data });

@@ -5,7 +5,7 @@ import BugIcon from "@mui/icons-material/BugReport";
 import BoltIcon from "@mui/icons-material/Bolt";
 import SubIcon from "@mui/icons-material/SubdirectoryArrowRight";
 import { isOverdue, PRIORITIES, statusLabel } from "../api";
-import { initials } from "./Layout";
+import { initials } from "../people";
 import { avatarColor } from "../theme";
 
 export function TypeIcon({ type }: { type: string }) {
@@ -34,7 +34,7 @@ export function PriorityText({ p }: { p: string }) {
 export function Person({ name }: { name?: string | null }) {
   return (
     <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-      <Avatar sx={{ width: 24, height: 24, fontSize: 11, bgcolor: avatarColor(name) }}>
+      <Avatar sx={{ width: 24, height: 24, fontSize: 11, fontWeight: 700, color: "#fff", bgcolor: avatarColor(name) }}>
         {name ? initials(name) : "?"}
       </Avatar>
       <Typography variant="body2" color={name ? "text.primary" : "text.secondary"}>{name ?? "Atanmadı"}</Typography>
@@ -62,7 +62,7 @@ export function DueDate({ item, short }: { item: { dueDate?: string | null; stat
   return (
     <Typography variant={short ? "caption" : "body2"}
       sx={{ color: late ? "error.main" : "text.secondary", fontWeight: late ? 600 : 400 }}>
-      {late ? "⚠ " : ""}{text}{late && !short ? " (gecikti)" : ""}
+      {text}{late ? " (gecikti)" : ""}
     </Typography>
   );
 }
