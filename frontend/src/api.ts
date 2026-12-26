@@ -1,59 +1,93 @@
-import axios from "axios";
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { filenameFromDisposition } from "./helpers";
 
-// Backend adresi (VITE_API_URL):
-//  - "same-origin" (Docker): API aynı adresin /api yolunda (nginx yönlendirir). Uygulama hangi adresten açılırsa
-//    (localhost, 192.168.x.x, takım sunucusu) o adresin API'sine gider → herkes aynı sisteme bağlanabilir.
-//  - tanımsız (npm run dev): http://localhost:5235
+// Backend adresi: varsayılan olarak uygulamanın açıldığı adres. Docker'da nginx, geliştirmede Vite /api yolunu API'ye yönlendirir.
+// VITE_API_URL'e tam adres yazılırsa ayrı adres kullanılır (oturum çerezi için aynı alan adında olmalı).
 const RAW_API = import.meta.env.VITE_API_URL as string | undefined;
 export const api = axios.create({
-  baseURL: RAW_API === undefined ? "http://localhost:5235" : RAW_API === "same-origin" ? "" : RAW_API,
+  baseURL: !RAW_API || RAW_API === "same-origin" ? "" : RAW_API,
+  withCredentials: true,
 });
 
-const TOKEN_KEY = "kdp_token";
-// "Beni hatırla" seçilirse tarayıcı kapansa da kalır (localStorage), seçilmezse sekme kapanınca silinir (sessionStorage)
-const safe = <T,>(fn: () => T, fallback: T): T => { try { return fn(); } catch { return fallback; } };
-export const tokenStore = {
-  get: () => safe(() => localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY), null),
-  set: (t: string, remember = true) => safe(() => {
-    (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, t);
-    (remember ? sessionStorage : localStorage).removeItem(TOKEN_KEY);
-  }, undefined),
-  clear: () => safe(() => { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); }, undefined),
-};
+// ---- Oturum ----
+// Oturum anahtarı HttpOnly çerezdedir: JavaScript okuyamaz, tarayıcı deposunda durmaz. Burada sadece CSRF çerezi okunur.
+const CSRF_COOKIE = "esenn_csrf";
+export function readCookie(name: string, source = typeof document === "undefined" ? "" : document.cookie): string | null {
+  for (const part of source.split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return null;
+}
+// CSRF çerezi yoksa oturum da yoktur: giriş sayfasında boşuna istek atılmaz
+export const mayHaveSession = () => !!readCookie(CSRF_COOKIE);
+const isRead = (method?: string) => /^(get|head|options)$/i.test(method ?? "get");
 
-// Her isteğe JWT'yi ekle.
 api.interceptors.request.use((config) => {
-  const t = tokenStore.get();
-  if (t) config.headers.Authorization = `Bearer ${t}`;
+  if (!isRead(config.method)) {
+    const csrf = readCookie(CSRF_COOKIE);
+    if (csrf) config.headers.set("X-CSRF-Token", csrf);
+  }
   return config;
 });
 
-// Token süresi dolarsa giriş sayfasına dön.
+// Erişim çerezi 15 dakikada biter. Aynı anda gelen 401'ler tek yenileme isteğini bekler.
+let refreshing: Promise<boolean> | null = null;
+export function refreshSession(): Promise<boolean> {
+  refreshing ??= api.post("/api/auth/refresh").then(() => true, () => false).finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+type AuthEvent = "expired" | "mfa-setup";
+const listeners = new Set<(e: AuthEvent) => void>();
+export const onAuthEvent = (fn: (e: AuthEvent) => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+const emit = (e: AuthEvent) => listeners.forEach((f) => f(e));
+
+// Mesajı olan 401 bir iş hatasıdır ("şifre hatalı", "kod hatalı"); mesajsız 401 oturumun bittiğini söyler
+export function isSessionEnd(status?: number, data?: { message?: string; code?: string } | null): boolean {
+  return status === 401 && (!data?.message || data.code === "session_expired" || data.code === "session_reused");
+}
+
 api.interceptors.response.use(
   (r) => r,
-  (err) => {
-    const url: string = err.config?.url ?? "";
-    const publicAuth = ["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/set-password",
-      "/auth/check-token", "/auth/verify-email", "/auth/resend-verification", "/auth/change-password"];
-    if (err.response?.status === 401 && !publicAuth.some((p) => url.includes(p))) {
-      tokenStore.clear();
-      window.location.href = "/login";
+  async (err: AxiosError<{ message?: string; code?: string }>) => {
+    const cfg = err.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
+    const res = err.response;
+    if (res?.status === 403 && res.data?.code === "mfa_setup_required") emit("mfa-setup");
+    if (cfg && isSessionEnd(res?.status, res?.data) && !cfg.url?.includes("/api/auth/refresh")) {
+      if (!cfg._retried && (await refreshSession())) {
+        cfg._retried = true;
+        return api(cfg);
+      }
+      emit("expired");
     }
     return Promise.reject(err);
   },
 );
 
 export function errorMessage(err: unknown): string {
-  const e = err as { response?: { status?: number; data?: { message?: string } }; message?: string };
-  if (e.response?.data?.message) return e.response.data.message;
-  if (e.response?.status === 429) return "Çok fazla istek. Lütfen bir dakika sonra tekrar deneyin.";
-  if (!e.response) return "Sunucuya ulaşılamıyor. Backend çalışıyor mu?";
-  return e.message ?? "Bir hata oluştu";
+  const e = err as { response?: { status?: number; data?: { message?: string; errors?: string[] } }; code?: string; message?: string };
+  const d = e.response?.data;
+  if (d?.errors?.length && d.errors.length > 1) return d.errors.join(" ");
+  if (d?.message) return d.message;
+  switch (e.response?.status) {
+    case 401: return "Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.";
+    case 403: return "Bu işlem için yetkiniz yok.";
+    case 404: return "Aradığınız kayıt bulunamadı ya da görme yetkiniz yok.";
+    case 413: return "Dosya çok büyük.";
+    case 429: return "Çok fazla istek gönderildi. Bir dakika sonra tekrar deneyin.";
+    case 502: case 503: case 504: return "Sunucu şu an yanıt vermiyor. Birazdan tekrar deneyin.";
+  }
+  if (e.code === "ECONNABORTED") return "İşlem beklenenden uzun sürdü. Tekrar deneyin.";
+  if (!e.response && e.code) return "Sunucuya ulaşılamıyor. Bağlantınızı kontrol edip tekrar deneyin.";
+  return e.response ? "İşlem tamamlanamadı. Tekrar deneyin." : e.message ?? "Beklenmeyen bir hata oluştu.";
 }
 export function errorCode(err: unknown): string | undefined {
   return (err as { response?: { data?: { code?: string } } }).response?.data?.code;
 }
+export const errorStatus = (err: unknown) => (err as { response?: { status?: number } }).response?.status;
+// Beklenmeyen hatada backend'in verdiği takip numarası; ekranda "Destek numarası" olarak gösterilir
+export const errorTrace = (err: unknown) => (err as { response?: { data?: { traceId?: string } } }).response?.data?.traceId;
 
 // Şifre kuralları (backend'deki PasswordPolicy ile aynı)
 export const PASSWORD_RULES: { label: string; test: (p: string) => boolean }[] = [
@@ -67,10 +101,18 @@ export const PASSWORD_RULES: { label: string; test: (p: string) => boolean }[] =
 export interface Me {
   id: string; email: string; fullName: string; role: string; department?: string | null; tenantId: string; tenantName?: string;
   themeColor?: string; themeMode?: string;   // Profil > Görünüm (hesapta saklanır)
+  mfaEnabled?: boolean; tenantRequiresMfa?: boolean; mfaSetupRequired?: boolean; lastLoginAt?: string | null;
+}
+// Giriş cevabı: oturum açıldı ya da ikinci adım gerekiyor
+export type LoginResult =
+  | { mfaRequired: true; mfaToken: string; message?: string }
+  | { mfaRequired?: undefined; user: Me; recoveryCodesLeft?: number | null };
+export interface SessionT {
+  id: string; device: string; ip?: string | null; createdAt: string; lastUsedAt: string; expiresAt: string; remember: boolean; current: boolean;
 }
 export interface UserLite {
   id: string; fullName: string; email: string; role: string; department?: string | null; expertise?: string[];
-  isActive?: boolean; invited?: boolean; locked?: boolean; lastLoginAt?: string | null; createdAt?: string;
+  isActive?: boolean; invited?: boolean; locked?: boolean; lastLoginAt?: string | null; createdAt?: string; mfaEnabled?: boolean; sso?: boolean;
 }
 // İlerleme: Epic'ler sayılmaz. mine = bana atanan işler, team = projenin tamamı (liste uçunda gelir)
 export interface ProgressStats { total: number; done: number; inProgress: number; overdue: number; percent: number }
@@ -137,6 +179,7 @@ export interface Ticket {
   workItemId?: string | null; workItemKey?: string | null; resolutionNote?: string | null; incidentId?: string | null;
   resolvedAt?: string | null; mergedIntoId?: string | null; waitingSince?: string | null;
   watchers?: { id: string; name?: string | null }[];
+  requestTypeId?: string | null; approvalStatus?: string | null; problemId?: string | null; slaRisk?: number | null;
   sla?: SlaInfo;
   csat?: { rating: number; comment?: string | null; at: string } | null;
 }
@@ -233,12 +276,18 @@ export interface ProblemSuggestion {
 }
 export interface ProblemT {
   id: string; key: string; title: string; description?: string | null; rootCause?: string | null; workaround?: string | null; resolution?: string | null;
+  category?: string; priority?: string; ownerId?: string | null; ownerName?: string | null; createdAt: string; updatedAt?: string; resolvedAt?: string | null;
+  workItemId?: string | null; workItemKey?: string | null;
   status: "analysis" | "known_error" | "resolved" | "closed"; ticketCount: number; openTicketCount: number; people: number; articleId?: string | null;
   tickets?: { id: string; title: string; status: string; createdAt: string; reporterName?: string }[] | null;
 }
 export interface AskDataResult {
   understood: boolean; mode: "model" | "rules"; chips: string[]; ignored: string[]; total: number; value: number | null;
-  filter: { groupBy: string | null; metric: string };
+  question: string;
+  filter: {
+    dateLabel?: string | null; from?: string | null; to?: string | null; statuses: string[]; priorities: string[]; categories: string[]; departments: string[];
+    assigneeId?: string | null; reporterId?: string | null; unassigned: boolean; slaBreached: boolean; groupBy: string | null; metric: string;
+  };
   groups: { key: string; count: number; value: number | null }[] | null;
   tickets: { id: string; title: string; status: string; priority: string; category: string; createdAt: string; reporterName?: string }[];
 }
@@ -285,8 +334,10 @@ export const STATUSES: { key: string; label: string }[] = [
 export const statusLabel = (s: string) => STATUSES.find((x) => x.key === s)?.label ?? s;
 
 export const TICKET_STATUSES: Record<string, string> = {
-  open: "Açık", assigned: "Atandı", in_progress: "İşlemde", waiting: "Yanıt bekleniyor", resolved: "Çözüldü", closed: "Kapandı",
+  pending_approval: "Onay bekliyor", open: "Açık", assigned: "Atandı", in_progress: "İşlemde", waiting: "Yanıt bekleniyor", resolved: "Çözüldü", closed: "Kapandı",
 };
+// Elle seçilebilen durumlar: "Onay bekliyor" sadece onay akışıyla oluşur ve biter
+export const MANUAL_STATUSES = ["open", "assigned", "in_progress", "waiting", "resolved", "closed"];
 export const CATEGORIES = ["Donanım", "Yazılım/Lisans", "Ağ/VPN", "Erişim/Hesap", "E-posta", "Diğer"];
 export const PRIORITIES: Record<string, string> = { Low: "Düşük", Medium: "Orta", High: "Yüksek", Critical: "Kritik" };
 export const TYPES = ["Epic", "Story", "Task", "Bug", "Subtask"];
@@ -367,7 +418,7 @@ export interface DigestPreview {
 export interface MailChannelT { supportAddress: string; mailpitInbox: boolean; webhook: boolean; lastCheckAt?: string | null }
 
 // ---- Roller ----
-// Agent = destek uzmanı: tüm ticket kuyruğunu görür/çözer, olayları ve bilgi bankasını yönetir; yönetim ekranlarına girmez.
+// Agent = destek uzmanı: tüm talep kuyruğunu görür/çözer, olayları ve bilgi bankasını yönetir; yönetim ekranlarına girmez.
 export const ROLE_LABEL: Record<string, string> = { Employee: "Çalışan", Agent: "Destek uzmanı", Manager: "Yönetici", Admin: "Admin" };
 export const isSupportRole = (r?: string | null) => r === "Agent" || r === "Manager" || r === "Admin";
 export const isManagerRole = (r?: string | null) => r === "Manager" || r === "Admin";
@@ -384,4 +435,36 @@ export interface Expert {
   id: string; fullName: string; department?: string | null; role: string; expertise: string[]; declared: boolean;
   solvedInArea: number; similarSolved: number; avgHours?: number | null; csat?: number | null; openLoad?: number | null;
   availability: "available" | "busy" | "overloaded"; isMe: boolean;
+}
+
+// ---- Talep türleri ve onaylar ----
+export type FieldType = "text" | "textarea" | "number" | "date" | "select" | "checkbox" | "user";
+export interface FormField { key: string; label: string; type: FieldType; required: boolean; options?: string[] | null; help?: string | null }
+export interface ApprovalStep { kind: "department_manager" | "user" | "role"; userId?: string | null; role?: string | null; label?: string | null }
+export interface RequestTypeT {
+  id: string; name: string; description?: string | null; icon: string; category: string; priority: string; active: boolean; sortOrder: number;
+  fields: FormField[]; approvalSteps: ApprovalStep[]; needsApproval: boolean;
+}
+export interface TicketApproval {
+  id: string; step: number; label: string; status: "waiting" | "pending" | "approved" | "rejected" | "skipped"; note?: string | null;
+  decidedAt?: string | null; approver?: string | null; decidedBy?: string | null; canDecide: boolean;
+}
+export interface MyApproval {
+  id: string; ticketId: string; step: number; label: string; status: string; note?: string | null; decidedAt?: string | null; createdAt: string;
+  ticketTitle: string; requester?: string | null; typeName?: string | null; form: string[];
+}
+
+// ---- Raporlar ----
+export type ReportColType = "text" | "integer" | "number" | "percent" | "date" | "datetime";
+export interface ReportT { title: string; period: string; columns: { label: string; type: ReportColType }[]; rows: (string | number | null)[][]; total: number }
+export interface ReportInfo { key: string; title: string; description: string }
+
+// ---- Kimlik (SSO) ----
+export interface SsoT {
+  enabled: boolean; provider: "entra" | "oidc"; authority: string; clientId: string; clientSecret?: string | null; allowedDomains: string;
+  autoProvision: boolean; required: boolean; groupRoleMap: { group: string; role: string }[]; hasSecret?: boolean; redirectUri?: string;
+}
+export interface SlaRiskT {
+  id: string; title: string; priority: string; category: string; status: string; createdAt: string; resolutionDueAt?: string | null;
+  assigneeName?: string | null; risk: number; high: boolean; reasons: string[];
 }

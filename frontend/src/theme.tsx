@@ -66,6 +66,9 @@ export function resolveColors(color: string, dark: boolean) {
   };
 }
 
+// Grafiklerde iki seri için sabit çift (renk körlüğü denetiminden geçti); tek seride tema rengi kullanılır
+export const chartPair = (dark: boolean) => (dark ? ["#00a392", "#e0714f"] : ["#008a7c", "#cf5426"]);
+
 type Patch = { themeColor?: string; themeMode?: ThemeMode };
 interface ThemeCtx {
   mode: ThemeMode; resolved: "light" | "dark"; color: string; colors: ReturnType<typeof resolveColors>;
@@ -79,7 +82,8 @@ const Ctx = createContext<ThemeCtx>(null!);
 export const useThemeMode = () => useContext(Ctx);
 
 // Kişi avatarları için isimden sabit renk (aynı kişi hep aynı renkte görünür)
-const AVATAR = ["#1d6b63", "#e0694a", "#3b78a8", "#8a5a9e", "#c48a1e", "#4f8a4a", "#b5536b", "#5b6b9e"];
+// Üzerindeki beyaz baş harfler 4,5:1 karşıtlığı geçecek koyulukta
+const AVATAR = ["#1d6b63", "#b04a2e", "#326a96", "#80528f", "#8a5f0e", "#3f7440", "#a3455d", "#51608f"];
 export const avatarColor = (name?: string | null) => {
   if (!name) return "#8a9592";
   let h = 0;
@@ -121,29 +125,31 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         ? {
             mode: "dark",
             primary: { main: colors.primary },
-            secondary: { main: colors.secondary },
+            secondary: { main: colors.secondary, contrastText: "#17201e" },
             success: { main: "#6cc08b" }, warning: { main: "#e8b04a" }, error: { main: "#ef7a6c" }, info: { main: "#6fa8d6" },
             background: { default: colors.bg, paper: colors.paper },
-            text: { primary: "#e7ecea", secondary: "#9fb0ac" },
+            text: { primary: "#e7ecea", secondary: "#a9b9b5" },
             divider: "rgba(255,255,255,0.08)",
           }
         : {
             mode: "light",
             primary: { main: colors.primary },
-            secondary: { main: colors.secondary, contrastText: "#fff" },
-            success: { main: "#3d8b5a" }, warning: { main: "#c98a17" }, error: { main: "#c9483b" }, info: { main: "#3b78a8" },
+            secondary: { main: readable(colors.secondary, "#ffffff", 4.6, false), contrastText: "#fff" },
+            success: { main: "#28704a", light: "#dcefe3" }, warning: { main: "#8a5a00", light: "#fbeccb" }, error: { main: "#b63a2d", light: "#fbe1dd" }, info: { main: "#2c6591", light: "#dfebf5" },
             background: { default: colors.bg, paper: colors.paper },
-            text: { primary: BRAND.ink, secondary: "#5f6b68" },
+            text: { primary: BRAND.ink, secondary: "#55615e" },
             divider: "#e4e0d6",
             action: { hover: alpha(colors.primary, 0.06), selected: alpha(colors.primary, 0.12) },
           },
       shape: { borderRadius: 10 },
       typography: {
-        fontFamily: "'Plus Jakarta Sans', 'Segoe UI', Roboto, sans-serif",
-        h4: { fontWeight: 700, letterSpacing: -0.4 },
-        h5: { fontWeight: 700, letterSpacing: -0.3 },
-        h6: { fontWeight: 700, letterSpacing: -0.2 },
-        subtitle1: { fontWeight: 600 },
+        fontFamily: "'Plus Jakarta Sans Variable', 'Segoe UI', Roboto, sans-serif",
+        h3: { fontWeight: 800, letterSpacing: -1, lineHeight: 1.1 },
+        h4: { fontWeight: 800, fontSize: "1.75rem", letterSpacing: -0.7, lineHeight: 1.2 },
+        h5: { fontWeight: 800, fontSize: "1.45rem", letterSpacing: -0.5, lineHeight: 1.25 },
+        h6: { fontWeight: 700, fontSize: "1.1rem", letterSpacing: -0.2 },
+        subtitle1: { fontWeight: 700, lineHeight: 1.4 },
+        subtitle2: { fontWeight: 700 },
         body2: { lineHeight: 1.55 },
         button: { textTransform: "none", fontWeight: 600, letterSpacing: 0 },
         caption: { lineHeight: 1.45 },
@@ -154,6 +160,11 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       MuiCssBaseline: {
         styleOverrides: {
           body: { WebkitFontSmoothing: "antialiased" },
+          // Klavyeyle gezenler için her odakta aynı, belirgin çerçeve
+          "a:focus-visible, button:focus-visible, [tabindex]:focus-visible, .MuiButtonBase-root:focus-visible": {
+            outline: `2px solid ${t.palette.primary.main}`, outlineOffset: 2,
+          },
+          "@media (prefers-reduced-motion: reduce)": { "*, *::before, *::after": { animationDuration: "0.01ms !important", transitionDuration: "0.01ms !important", scrollBehavior: "auto !important" } },
           "::selection": { background: alpha(t.palette.secondary.main, 0.25) },
           "*::-webkit-scrollbar": { width: 10, height: 10 },
           "*::-webkit-scrollbar-thumb": { background: alpha(t.palette.text.primary, 0.18), borderRadius: 8, border: `2px solid ${t.palette.background.default}` },
@@ -164,7 +175,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       MuiPaper: { styleOverrides: { root: { backgroundImage: "none" } } },
       MuiCard: {
         defaultProps: { elevation: 0 },
-        styleOverrides: { root: { border: `1px solid ${line}`, borderRadius: 14, transition: "border-color .15s, box-shadow .15s" } },
+        styleOverrides: { root: { border: `1px solid ${line}`, borderRadius: 12, transition: "border-color .15s, box-shadow .15s" } },
       },
       MuiButton: {
         defaultProps: { disableElevation: true },
@@ -185,7 +196,9 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
           },
         },
       },
-      MuiDialog: { styleOverrides: { paper: { borderRadius: 18, border: `1px solid ${line}` } } },
+      MuiDialog: { styleOverrides: { paper: { borderRadius: 16, border: `1px solid ${line}` }, paperFullScreen: { borderRadius: 0, border: 0 } } },
+      MuiSkeleton: { defaultProps: { animation: "wave" } },
+      MuiToggleButton: { styleOverrides: { root: { textTransform: "none", fontWeight: 600, borderColor: line, color: t.palette.text.secondary, "&.Mui-selected": { color: t.palette.primary.main } } } },
       MuiDialogTitle: { styleOverrides: { root: { fontWeight: 700, fontSize: "1.15rem" } } },
       MuiMenu: { styleOverrides: { paper: { borderRadius: 12, border: `1px solid ${line}`, boxShadow: "0 12px 32px rgba(20,30,28,0.12)" } } },
       MuiTooltip: {
@@ -195,14 +208,14 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       MuiTableCell: {
         styleOverrides: {
           root: { borderColor: line },
-          head: { fontSize: 12, fontWeight: 600, color: t.palette.text.secondary, textTransform: "uppercase", letterSpacing: 0.4 },
+          head: { fontSize: 12.5, fontWeight: 600, color: t.palette.text.secondary, whiteSpace: "nowrap" },
         },
       },
       MuiTableRow: { styleOverrides: { root: { "&.MuiTableRow-hover:hover": { backgroundColor: t.palette.action.hover } } } },
       MuiTab: { styleOverrides: { root: { textTransform: "none", fontWeight: 600, minHeight: 44 } } },
       MuiLinearProgress: { styleOverrides: { root: { borderRadius: 4 } } },
       MuiAlert: { styleOverrides: { root: { borderRadius: 12 } } },
-      MuiListSubheader: { styleOverrides: { root: { fontSize: 11, fontWeight: 700, letterSpacing: 0.8, textTransform: "uppercase" } } },
+      MuiListSubheader: { styleOverrides: { root: { fontSize: 12, fontWeight: 600 } } },
     };
     return t;
   }, [resolved, colors]);

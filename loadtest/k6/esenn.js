@@ -61,7 +61,8 @@ function giris(email) {
   const r = http.post(`${BASE}/api/auth/login`, JSON.stringify({ email, password: SIFRE }),
     { headers: { 'Content-Type': 'application/json' }, tags: { tur: 'giris' } });
   if (r.status !== 200) throw new Error(`${email} giriş yapamadı: HTTP ${r.status} ${r.body}`);
-  return r.json('token');
+  // AUTH_BODY_TOKEN=false iken token gövdede dönmez, httpOnly çerezden okunur
+  return r.json('token') || r.cookies.esenn_at[0].value;
 }
 
 export function setup() {

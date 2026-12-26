@@ -24,7 +24,7 @@ export function buildHistory(msgs: ChatMsg[], n = 3): { question: string; answer
   return out.slice(-n);
 }
 
-// Sohbetten ticket'a geçerken açıklamaya eklenecek özet
+// Sohbetten talebe geçerken açıklamaya eklenecek özet
 export function transcript(msgs: ChatMsg[]): string {
   const lines = msgs
     .filter((m) => m.role === "user" || m.question)
@@ -59,13 +59,13 @@ export function highlightParts(body: string, snippet?: string | null): [string, 
   return [body, "", ""];
 }
 
-// Ticket listesi filtreleri adres çubuğunda durur (yenileyince kaybolmaz, bağlantı paylaşılabilir)
+// Talep listesi filtreleri adres çubuğunda durur (yenileyince kaybolmaz, bağlantı paylaşılabilir)
 export interface TicketFilters { tab: "mine" | "all"; q: string; sla: "all" | "at_risk" | "breached"; open: boolean; page: number }
 
 export function readTicketFilters(p: URLSearchParams, isManager: boolean): TicketFilters {
   const sla = p.get("sla");
   return {
-    // Destek ekibi için varsayılan sekme "Tüm ticketlar" (kuyruk); çalışan sadece kendi ticketlarını görür
+    // Destek ekibi için varsayılan sekme "Tüm talepler" (kuyruk); çalışan sadece kendi taleplerini görür
     tab: !isManager ? "mine" : p.get("tab") === "mine" && !sla ? "mine" : "all",
     q: p.get("q") ?? "",
     sla: sla === "at_risk" || sla === "breached" ? sla : "all",
@@ -99,6 +99,6 @@ export function describeRule(r: Partial<AutomationRuleT>, names?: Record<string,
   if (r.setPriority) then.push(`öncelik ${PRIORITIES[r.setPriority] ?? r.setPriority}`);
   if (r.setCategory) then.push(`kategori ${r.setCategory}`);
   if (r.notifyManagers) then.push("yöneticilere bildir");
-  return { when: when.length ? when.join(" ve ") : "her yeni ticket'ta", then: then.join(", ") || "—" };
+  return { when: when.length ? when.join(" ve ") : "her yeni talepte", then: then.join(", ") || "—" };
 }
 

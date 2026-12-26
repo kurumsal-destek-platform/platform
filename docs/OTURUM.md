@@ -36,13 +36,13 @@ Hepsi `SameSite=Strict`; HTTPS'te `Secure`.
 
 ## Frontend geçiş listesi (Elif Sude)
 
-- [ ] `api.ts`: axios `withCredentials: true`; `Authorization` başlığını ve `tokenStore`'u kaldır.
-- [ ] axios istek önleyici: yöntem GET değilse `X-CSRF-Token` = `document.cookie`'deki `esenn_csrf`.
-- [ ] axios yanıt önleyici: `401` gelince tek seferlik `POST /api/auth/refresh`, başarılıysa isteği tekrarla; aynı anda gelen 401'ler tek yenilemeyi beklesin.
-- [ ] Uygulama açılışında `GET /api/auth/me`: `401` ise önce `refresh` dene, olmazsa giriş ekranı.
-- [ ] Çıkış: `POST /api/auth/logout`.
-- [ ] `live.ts`: `accessTokenFactory` kaldır, `withCredentials: true`.
-- [ ] Profil > Güvenlik: "Açık oturumlar" listesi + "Bu cihazı kapat".
-- [ ] Hepsi bitince `.env`: `AUTH_BODY_TOKEN=false` ve smoke testi.
+- [x] `api.ts`: axios `withCredentials: true`; `Authorization` başlığını ve `tokenStore`'u kaldır.
+- [x] axios istek önleyici: yöntem GET değilse `X-CSRF-Token` = `document.cookie`'deki `esenn_csrf`.
+- [x] axios yanıt önleyici: `401` gelince tek seferlik `POST /api/auth/refresh`, başarılıysa isteği tekrarla; aynı anda gelen 401'ler tek yenilemeyi beklesin.
+- [x] Uygulama açılışında `GET /api/auth/me`: `401` ise önce `refresh` dene, olmazsa giriş ekranı.
+- [x] Çıkış: `POST /api/auth/logout`.
+- [x] `live.ts`: `accessTokenFactory` kaldır, `withCredentials: true`.
+- [x] Profil > Güvenlik: "Açık oturumlar" listesi + "Bu cihazı kapat".
+- [x] Hepsi bitince `.env`: `AUTH_BODY_TOKEN=false` ve smoke testi.
 
 Geliştirmede Vite (5173) ile API (5235) farklı adres: çerezlerin gitmesi için Vite `server.proxy` ile `/api` ve `/hubs` aynı adrese alınmalı. Docker'da nginx bunu zaten yapıyor.

@@ -20,7 +20,7 @@ const COLOR: Record<SlaState, "success" | "error" | "warning" | "default" | "inf
   met: "success", breached: "error", at_risk: "warning", running: "default", none: "default", paused: "info",
 };
 
-// Ticket listesinde tek rozet: en kritik hedef (önce ilk yanıt, sonra çözüm)
+// Talep listesinde tek rozet: en kritik hedef (önce ilk yanıt, sonra çözüm)
 export function SlaChip({ sla, compact }: { sla?: SlaInfo; compact?: boolean }) {
   const now = useNow();
   if (!sla || sla.resolution === "none") return <Typography variant="caption" color="text.secondary">—</Typography>;
@@ -49,7 +49,7 @@ export function SlaChip({ sla, compact }: { sla?: SlaInfo; compact?: boolean }) 
   );
 }
 
-// Ticket detayında iki hedefin ayrıntısı
+// Talep detayında iki hedefin ayrıntısı
 export function SlaPanel({ ticket }: { ticket: Ticket }) {
   const now = useNow();
   const sla = ticket.sla;
@@ -69,7 +69,7 @@ export function SlaPanel({ ticket }: { ticket: Ticket }) {
           <Typography variant="caption" sx={{ fontWeight: 600 }}>{label}</Typography>
           <Typography variant="caption" color={state === "breached" ? "error.main" : state === "at_risk" ? "warning.main" : "text.secondary"}>{text}</Typography>
         </Stack>
-        <LinearProgress variant="determinate" value={pct} color={COLOR[state] === "default" ? "primary" : COLOR[state] as "success"}
+        <LinearProgress variant="determinate" aria-label={label} value={pct} color={COLOR[state] === "default" ? "primary" : COLOR[state] as "success"}
           sx={{ height: 6, borderRadius: 3, mt: 0.5 }} />
       </Box>
     );
@@ -77,8 +77,8 @@ export function SlaPanel({ ticket }: { ticket: Ticket }) {
   const resolvedAt = ticket.status === "resolved" || ticket.status === "closed" ? ticket.resolvedAt : null;
   return (
     <Box>
-      <Typography variant="subtitle2" sx={{ mb: 1 }}>SLA <Typography component="span" variant="caption" color="text.secondary">(mesai saatine göre)</Typography></Typography>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={3}>
+      <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>SLA <Typography component="span" variant="caption" color="text.secondary">(mesai saatine göre)</Typography></Typography>
+      <Stack spacing={1.75}>
         {row("İlk yanıt", sla.response, sla.responseDueAt, sla.firstResponseAt ?? resolvedAt)}
         {row("Çözüm", sla.resolution, sla.resolutionDueAt, resolvedAt)}
       </Stack>
@@ -105,8 +105,7 @@ export function CsatDialog({ ticket, onClose }: { ticket: Ticket | null; onClose
       {done ? (
         <>
           <DialogContent sx={{ textAlign: "center", py: 4 }}>
-            <Typography variant="h3">🙏</Typography>
-            <Typography variant="h6" sx={{ mt: 1 }}>Teşekkürler!</Typography>
+            <Typography variant="h6" sx={{ mt: 1 }}>Teşekkürler</Typography>
             <Typography variant="body2" color="text.secondary">Geri bildiriminiz destek ekibine ulaştı.</Typography>
           </DialogContent>
           <DialogActions><Button onClick={onClose}>Kapat</Button></DialogActions>

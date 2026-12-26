@@ -1,55 +1,46 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Box, Button, Dialog, DialogActions, DialogContent, MobileStepper, Typography } from "@mui/material";
+import { Box, Button, Dialog, DialogActions, DialogContent, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { useAuth } from "../auth";
-import { shortcutLabel } from "./CommandPalette";
+import { isManagerRole, isSupportRole } from "../api";
+import { shortcutLabel } from "../platform";
+import { markTour, tourSeen } from "../tour";
+import { Trail, Wings } from "./Trail";
 
-const key = (id: string) => `kdp_tour_${id}`;
-const seen = (id: string) => { try { return localStorage.getItem(key(id)) === "1"; } catch { return true; } };
-const markSeen = (id: string) => { try { localStorage.setItem(key(id), "1"); } catch { /* yok say */ } };
-export const resetTour = (id: string) => { try { localStorage.removeItem(key(id)); } catch { /* yok say */ } };
+interface Step { short: string; title: string; body: ReactNode }
 
-interface Step { emoji: string; title: string; body: ReactNode }
-
-// İlk girişte 4-5 adımlık tanıtım. Role göre içerik değişir; bir kez gösterilir (Profil'den tekrar açılabilir).
+// İlk girişte kısa tanıtım. Role göre içerik değişir; bir kez gösterilir (Profil'den tekrar açılabilir).
 export default function WelcomeTour() {
   const { user } = useAuth();
+  const phone = useMediaQuery(useTheme().breakpoints.down("sm"));
   const [open, setOpen] = useState(false);
   const [i, setI] = useState(0);
-  useEffect(() => { if (user && !seen(user.id)) setOpen(true); }, [user]);
-  if (!user) return null;
-  const isManager = user.role === "Manager" || user.role === "Admin";
-  const isAgent = user.role === "Agent";
-  const first = user.fullName.split(" ")[0];
+  useEffect(() => { if (user && !tourSeen(user.id)) setOpen(true); }, [user]);
+  if (!user || !open) return null;
+  const support = isSupportRole(user.role), manager = isManagerRole(user.role);
 
   const steps: Step[] = [
-    { emoji: "👋", title: `Hoş geldiniz, ${first}!`, body: "ESENN; sorun bildirmeyi, takip etmeyi ve çözmeyi tek yerde toplar. 30 saniyelik kısa bir tur yapalım." },
-    { emoji: "📸", title: "Sorununuzu anlatmanın en hızlı yolu", body: <>Ticket açarken hata ekranının görüntüsünü <b>Ctrl+V</b> ile yapıştırın; hata mesajını biz okuruz. Çoğu sorunu <b>“Adım adım çözelim”</b> sihirbazıyla ticket açmadan birkaç dakikada çözersiniz.</> },
-    { emoji: "✨", title: "Asistan 7/24 yanınızda", body: "Asistan sadece şirketinizin bilgi bankasından cevap verir ve kaynağını gösterir. Bilmediği bir şeyi uydurmaz; size ticket açmayı önerir." },
-    { emoji: "⌨️", title: "Her şey bir tuş uzağınızda", body: <><b>{shortcutLabel}</b> ile komut paleti açılır: sayfalar, işlemler, ticket ve makale arama. Yazı alanında değilken <b>C</b> tuşu yeni ticket açar.</> },
-    ...(isAgent ? [{ emoji: "🎧", title: "Destek uzmanı için", body: <><b>Ticketlar → Tüm ticketlar</b> sekmesi firmanın tüm kuyruğudur: atanmamış ticket'ları üstlenin, SLA'sı dolmak üzere olanlara öncelik verin. Yeni ticket'lar bildirim olarak gelir.</> }] : []),
-    ...(isManager ? [{ emoji: "📊", title: "Yönetici için", body: <><b>Performans</b> sayfasında SLA uyumu, memnuniyet ve self-servis tasarrufu (TL) var. <b>Büyük olaylar</b> ticket sellerini tek yerden yönetir, <b>Bilgi boşlukları</b> eksik makaleleri bulur.</> }] : []),
+    { short: "Türler", title: `Hoş geldiniz, ${user.fullName.split(" ")[0]}`, body: <>Yeni talepte önce <b>türünü</b> seçersiniz; form sadece o konuda gereken bilgileri sorar. Hata ekranınız varsa <b>Ctrl+V</b> ile yapıştırın, hata mesajını biz okuruz.</> },
+    { short: "Takip", title: "Talebiniz nerede, hep belli", body: "Her talebin yolu noktalı bir iz olarak görünür. Dolu çizgi geçilen adımları, kelebek şu anki durağı gösterir." },
+    { short: "Onaylar", title: manager ? "Onaylar cebinizde" : "Onay isteyen talepler", body: manager ? <>Karar bekleyen talepler <b>Onaylarım</b>'da toplanır ve menüde sayısı görünür. Telefondan tek dokunuşla onaylayın; reddederken kısa bir gerekçe yazın.</> : <>Donanım ya da lisans gibi talepler önce yöneticinize gider. Kimde beklediğini ve kararı talebin içinde görürsünüz.</> },
+    ...(support ? [{ short: "Tekrarlar", title: "Aynı sorunu bir kez çözün", body: <><b>Tekrarlayan sorunlar</b> benzer talepleri kendiliğinden toplar. Tek tıkla problem kaydı oluşturun, projeye görev açın, geçici çözümü herkese duyurun.</> }] : []),
+    { short: "Arama", title: "Sorar gibi arayın", body: <><b>{shortcutLabel}</b> ile her şeyi arayın. Yazıya <b>?</b> ile başlarsanız cümleniz filtreye dönüşür: “geçen ay muhasebede SLA'yı aşan talepler”.</> },
   ];
-  const close = () => { markSeen(user.id); setOpen(false); setI(0); };
-  const s = steps[i];
+  const close = () => { markTour(user.id); setOpen(false); setI(0); };
+  const s = steps[i], last = i === steps.length - 1;
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
-      <DialogContent sx={{ textAlign: "center", pt: 4, minHeight: 260 }}>
-        <Box key={i} sx={{ animation: "tourIn .3s ease-out", "@keyframes tourIn": { from: { opacity: 0, transform: "translateY(8px)" }, to: { opacity: 1, transform: "none" } } }}>
-          <Typography sx={{ fontSize: 56, lineHeight: 1.2 }}>{s.emoji}</Typography>
-          <Typography variant="h6" sx={{ fontWeight: 700, mt: 1.5 }}>{s.title}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{s.body}</Typography>
-        </Box>
+    <Dialog open onClose={close} fullWidth maxWidth="xs" fullScreen={phone} aria-labelledby="tur-basligi" aria-describedby="tur-metni">
+      <DialogContent sx={{ pt: 4, minHeight: 290 }}>
+        <Box sx={{ color: "secondary.main", mb: 2 }}><Wings size={44} /></Box>
+        <Typography id="tur-basligi" variant="h5" component="h2">{s.title}</Typography>
+        <Typography id="tur-metni" aria-live="polite" color="text.secondary" sx={{ mt: 1, mb: 3, minHeight: 96 }}>{s.body}</Typography>
+        <Trail compact stages={steps.map((x, j) => ({ label: x.short, state: j < i ? "done" : j === i ? "current" : "todo" }))} />
       </DialogContent>
-      <MobileStepper variant="dots" steps={steps.length} position="static" activeStep={i} sx={{ justifyContent: "center", bgcolor: "transparent" }}
-        backButton={null} nextButton={null} />
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={close} color="inherit">Geç</Button>
+      <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        {!last && <Button onClick={close} color="inherit">Turu geç</Button>}
         <Box sx={{ flex: 1 }} />
         {i > 0 && <Button onClick={() => setI(i - 1)}>Geri</Button>}
-        <Button variant="contained" onClick={() => (i === steps.length - 1 ? close() : setI(i + 1))}>
-          {i === steps.length - 1 ? "Başlayalım" : "İleri"}
-        </Button>
+        <Button variant="contained" autoFocus onClick={() => (last ? close() : setI(i + 1))}>{last ? "Başla" : "İleri"}</Button>
       </DialogActions>
     </Dialog>
   );

@@ -8,6 +8,7 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import { api, errorMessage, type ProgressStats, type Project } from "../api";
 import { useAuth } from "../auth";
+import { PageHeader } from "../components/ui";
 
 export default function ProjectsPage() {
   const nav = useNavigate();
@@ -18,10 +19,8 @@ export default function ProjectsPage() {
 
   return (
     <>
-      <Stack direction="row" sx={{ alignItems: "center", mb: 3 }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, flex: 1 }}>Projeler</Typography>
-        {canCreate && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>Proje oluştur</Button>}
-      </Stack>
+      <PageHeader title="Projeler" description="Geliştirme işleri, sprintler ve bağlı destek talepleri."
+        actions={canCreate && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>Proje oluştur</Button>} />
       {projects.data?.length === 0 && <Alert severity="info">Henüz üyesi olduğunuz bir proje yok.</Alert>}
       <Stack direction="row" sx={{ flexWrap: "wrap", gap: 2 }}>
         {projects.data?.map((p) => (
@@ -67,7 +66,7 @@ function MyProgress({ mine, team }: { mine?: ProgressStats; team?: ProgressStats
             <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>{mine.done}/{mine.total} iş tamamlandı</Typography>
             {mine.inProgress > 0 && <Chip size="small" variant="outlined" label={`${mine.inProgress} devam ediyor`} sx={{ height: 20, fontSize: 11 }} />}
             {mine.overdue > 0 && <Chip size="small" color="error" variant="outlined" label={`${mine.overdue} gecikmiş`} sx={{ height: 20, fontSize: 11 }} />}
-            {mine.percent === 100 && <Chip size="small" color="success" label="Hepsi bitti 🎉" sx={{ height: 20, fontSize: 11 }} />}
+            {mine.percent === 100 && <Chip size="small" color="success" label="Hepsi bitti" sx={{ height: 20, fontSize: 11 }} />}
           </Stack>
         </Box>
       ) : (

@@ -19,8 +19,8 @@ export function parseSteps(body: string): { intro: string; steps: string[]; outr
   let last = first;
   lines.forEach((l, i) => { if (isStep(l)) last = i; });
   const all = lines.slice(first, last + 1).filter(isStep).map((l) => l.replace(/^\d+\s*[).-]\s*/, ""));
-  // "… ticket açın" gibi yönlendirme satırları adım değildir: nota taşınır
-  const escalate = (x: string) => /ticket\s+aç/i.test(x);
+  // "… talep açın" gibi yönlendirme satırları adım değildir: nota taşınır
+  const escalate = (x: string) => /(ticket|talep)\s+aç/i.test(x);
   const steps = all.filter((x) => !escalate(x));
   return {
     intro: lines.slice(0, first).join(" "),
@@ -77,7 +77,7 @@ export default function SolveWizard({ title, body, onSolved, onEscalate, onCance
         {!last ? (
           <Button variant="outlined" endIcon={<NextIcon />} onClick={() => setI(i + 1)}>Denedim, olmadı</Button>
         ) : (
-          <Button variant="outlined" color="warning" onClick={() => onEscalate(steps)}>Hiçbiri işe yaramadı, ticket açayım</Button>
+          <Button variant="outlined" color="warning" onClick={() => onEscalate(steps)}>Hiçbiri işe yaramadı, talep açayım</Button>
         )}
         {i > 0 && <Button size="small" startIcon={<BackIcon />} onClick={() => setI(i - 1)}>Geri</Button>}
       </Stack>
