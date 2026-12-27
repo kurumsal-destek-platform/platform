@@ -14,6 +14,9 @@ Akış:
   6) Ticket'lar: yeni ticket yazılırken anlamca benzeyen açık ticket'lar bulunur (yinelenen uyarısı) ve
      geçmiş ticket'lara bakılarak kategori/öncelik önerilir.
   7) Isıtma: servis açılınca modeller bir kez çağrılır ve indeksler hazırlanır; ilk soru yavaş gelmez.
+  8) Tekrarlayan sorunlar (/recurring): benzer talepler kümelenir, kök neden/geçici çözüm önerilir (kaynaklı).
+  9) Doğal dille sorgu (/parse-query, /summarize): cümle → filtre; sonuca sayıları denetlenen kısa özet.
+ 10) Kuyruk: Ollama'ya aynı anda en fazla 2 çağrı gider; sıra uzarsa güvenli moda düşülür.
 
 Model EĞİTİLMEZ. Model geneldir; bilgi her firmanın kendi makalelerinden gelir.
 Dış AI servisi yok: embedding ve LLM, Ollama ile bu makinede çalışır.
@@ -22,6 +25,7 @@ Dayanıklılık: Ollama kapalıysa kelime aramasıyla, LLM çökerse en iyi maka
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
@@ -29,6 +33,7 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 import httpx
@@ -39,9 +44,13 @@ from pydantic import BaseModel, Field
 
 import conversation
 import extract as docextract
+import nlquery
 import ocr
 import pii
+import recurring
+import summary
 from retrieval import KeywordIndex, chunk_article, fuse, tokens
+from runtime import ModelGate, TtlCache
 from tickets import (
     OPEN_STATUSES,
     feedback_boost,
@@ -75,6 +84,22 @@ TRIAGE_MIN_SIM = float(os.getenv("TRIAGE_MIN_SIM", "0.55"))
 TICKET_SYNC_TTL = int(os.getenv("TICKET_SYNC_TTL", "20"))
 FEEDBACK_TTL = int(os.getenv("FEEDBACK_TTL", "60"))
 WARMUP = os.getenv("WARMUP", "true").lower() != "false"
+# Ek model ayarı. LLM_NUM_GPU=0: model işlemcide çalışır (GPU'suz sunucunun süresini ölçmek için)
+LLM_OPTIONS = {"num_gpu": int(os.environ["LLM_NUM_GPU"])} if os.getenv("LLM_NUM_GPU") else {}
+# Aynı anda en fazla kaç Ollama çağrısı; sırada en çok ne kadar beklenir (saniye)
+GATE = ModelGate(int(os.getenv("MODEL_SLOTS", "2")))
+QUEUE_TIMEOUT = float(os.getenv("QUEUE_TIMEOUT", "20"))
+# Tekrarlayan sorun: küme içi en az ortalama benzerlik (eval/run_all.py ile ayarlanır); kelime modu için ayrı eşik
+RECUR_THRESHOLD = float(os.getenv("RECUR_THRESHOLD", "0.64"))
+RECUR_KW_THRESHOLD = float(os.getenv("RECUR_KW_THRESHOLD", "0.16"))
+# Backend 20 sn bekler: küme adları için modele en çok bu kadar süre ayrılır, kalanı arka planda tamamlanır
+RECUR_TITLE_BUDGET = float(os.getenv("RECUR_TITLE_BUDGET", "8"))
+# Doğal dil sorgusunda modele ayrılan süre (kabul ölçütü: cevap < 4 sn)
+PARSE_LLM_TIMEOUT = float(os.getenv("PARSE_LLM_TIMEOUT", "3.5"))
+# Backend asistanı 60 sn bekler: kuyruk + arama + cevap bu süreye sığmalı, sığmazsa makale parçası gösterilir
+ASK_BUDGET = float(os.getenv("ASK_BUDGET", "50"))
+CACHE_TTL = int(os.getenv("CACHE_TTL", "300"))
+NIGHTLY_HOUR = int(os.getenv("NIGHTLY_HOUR", "3"))  # Türkiye saati; kümeler bu saatte önceden hesaplanır
 
 NO_INFO = "Bu konuda bilgim yok, ticket açabilirsiniz."
 log = logging.getLogger("rag")
@@ -84,6 +109,7 @@ logging.basicConfig(level=logging.INFO)
 @asynccontextmanager
 async def lifespan(_app):
     _start_warmup()  # aşağıda tanımlı; servis açılınca arka planda modelleri ısıtır
+    _start_nightly()
     yield
 
 
@@ -91,32 +117,41 @@ app = FastAPI(title="RAG servisi v2", lifespan=lifespan)
 
 
 # ---------------- Ollama ----------------
-def embed(texts: list[str]) -> np.ndarray:
-    r = httpx.post(
-        f"{OLLAMA_URL}/api/embed",
-        json={"model": EMBED_MODEL, "input": texts, "keep_alive": KEEP_ALIVE},
-        timeout=180,
-    )
+def embed(texts: list[str], timeout: float = 180) -> np.ndarray:
+    with GATE.slot(priority=0, timeout=min(QUEUE_TIMEOUT, timeout)):
+        r = httpx.post(
+            f"{OLLAMA_URL}/api/embed",
+            json={"model": EMBED_MODEL, "input": texts, "keep_alive": KEEP_ALIVE},
+            timeout=timeout,
+        )
     r.raise_for_status()
     v = np.array(r.json()["embeddings"], dtype=np.float32)
     return v / np.linalg.norm(v, axis=1, keepdims=True)
 
 
-def chat(system: str, user: str, num_predict: int = 350, timeout: float = 90) -> str:
-    r = httpx.post(
-        f"{OLLAMA_URL}/api/chat",
-        json={
-            "model": LLM_MODEL,
-            "stream": False,
-            "keep_alive": KEEP_ALIVE,
-            "options": {"temperature": 0.1, "num_predict": num_predict},
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-        },
-        timeout=timeout,
-    )
+def chat(
+    system: str,
+    user: str,
+    num_predict: int = 350,
+    timeout: float = 90,
+    schema: dict | None = None,
+    queue_timeout: float | None = None,
+) -> str:
+    """schema verilirse Ollama çıktıyı o JSON şemasına zorlar."""
+    body = {
+        "model": LLM_MODEL,
+        "stream": False,
+        "keep_alive": KEEP_ALIVE,
+        "options": {"temperature": 0 if schema else 0.1, "num_predict": num_predict, **LLM_OPTIONS},
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+    }
+    if schema:
+        body["format"] = schema
+    with GATE.slot(priority=1, timeout=QUEUE_TIMEOUT if queue_timeout is None else queue_timeout):
+        r = httpx.post(f"{OLLAMA_URL}/api/chat", json=body, timeout=timeout)
     r.raise_for_status()
     return r.json()["message"]["content"].strip()
 
@@ -170,6 +205,20 @@ def ensure_schema():
                 )""")
             c.execute(
                 "CREATE INDEX IF NOT EXISTS ix_rag_tickets_tenant ON rag_tickets (tenant_id)"
+            )
+            # Daha önce görülen kümeler: aynı sorun her gün yeniden "yeni" diye çıkmasın, adı değişip durmasın
+            c.execute("""
+                CREATE TABLE IF NOT EXISTS rag_clusters (
+                    id          uuid PRIMARY KEY,
+                    tenant_id   uuid NOT NULL,
+                    title       text NOT NULL,
+                    title_mode  text NOT NULL,              -- model | keyword
+                    member_ids  uuid[] NOT NULL,
+                    first_seen  timestamptz NOT NULL DEFAULT now(),
+                    last_seen   timestamptz NOT NULL DEFAULT now()
+                )""")
+            c.execute(
+                "CREATE INDEX IF NOT EXISTS ix_rag_clusters_tenant ON rag_clusters (tenant_id)"
             )
         _schema_ready = True
 
@@ -537,6 +586,338 @@ def suggest_triage(tenant_id: str, title: str, description: str = "") -> dict:
     return {"mode": "keyword", "suggestion": vote(neighbors, 0.5)}
 
 
+# ---------------- Tekrarlayan sorunlar ----------------
+MAX_ITEMS = 3000  # kümelemeye giren en fazla talep (en yeniler)
+_recurring_cache = TtlCache(CACHE_TTL)
+_suggest_cache = TtlCache(24 * 3600, max_items=2000)  # anahtar içerik özeti: talep/not değişirse kendiliğinden yenilenir
+_query_cache = TtlCache(CACHE_TTL, max_items=2000)
+
+
+def _load_items(tenant_id: str, days: int | None = None, ids: list[str] | None = None):
+    """Firmanın talepleri (birleştirilmiş ve içeriği silinmiş olanlar hariç) ve varsa vektörleri."""
+    with db() as c:
+        rows = c.execute(
+            """SELECT t."Id"::text, t."Title", t."Description", t."ReporterId"::text, u."Department",
+                      t."CreatedAt", t."ResolvedAt", t."ResolutionNote",
+                      t."IncidentId" IS NOT NULL OR t."ProblemId" IS NOT NULL, r.embedding::text
+               FROM "Tickets" t
+               LEFT JOIN "Users" u ON u."Id" = t."ReporterId" AND u."TenantId" = t."TenantId"
+               LEFT JOIN rag_tickets r ON r.id = t."Id" AND r.tenant_id = t."TenantId"
+               WHERE t."TenantId" = %s::uuid AND t."MergedIntoId" IS NULL AND t."RedactedAt" IS NULL
+                 AND (%s::int IS NULL OR t."CreatedAt" >= now() - make_interval(days => %s::int))
+                 AND (%s::uuid[] IS NULL OR t."Id" = ANY(%s::uuid[]))
+               ORDER BY t."CreatedAt" DESC LIMIT %s""",
+            (tenant_id, days, days, ids, ids, MAX_ITEMS),
+        ).fetchall()
+    items = [
+        recurring.Item(r[0], r[1] or "", r[2] or "", r[3], r[4] or None, r[5], r[6], r[7], bool(r[8]))
+        for r in rows
+    ]
+    return items, [r[9] for r in rows]
+
+
+def _known_clusters(tenant_id: str) -> dict[str, dict]:
+    with db() as c:
+        rows = c.execute(
+            """SELECT id::text, title, title_mode, member_ids::text[], first_seen FROM rag_clusters
+               WHERE tenant_id = %s::uuid AND last_seen > now() - interval '90 days'""",
+            (tenant_id,),
+        ).fetchall()
+    return {r[0]: {"title": r[1], "mode": r[2], "members": set(r[3]), "first_seen": r[4]} for r in rows}
+
+
+def _save_clusters(tenant_id: str, rows: list[tuple]) -> None:
+    with db() as c:
+        for cid, title, mode, members in rows:
+            c.execute(
+                """INSERT INTO rag_clusters (id, tenant_id, title, title_mode, member_ids)
+                   VALUES (%s::uuid, %s::uuid, %s, %s, %s::uuid[])
+                   ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, title_mode = EXCLUDED.title_mode,
+                       member_ids = EXCLUDED.member_ids, last_seen = now()
+                   WHERE rag_clusters.tenant_id = EXCLUDED.tenant_id""",
+                (cid, tenant_id, title, mode, members),
+            )
+        c.execute(
+            "DELETE FROM rag_clusters WHERE tenant_id = %s::uuid AND last_seen < now() - interval '90 days'",
+            (tenant_id,),
+        )
+
+
+def _cluster_title(items: list[recurring.Item], deadline: float | None) -> tuple[str, str]:
+    """(başlık, model | keyword). Süre dolduysa ya da model kapalıysa anahtar kelimelerden başlık."""
+    left = 60.0 if deadline is None else deadline - time.monotonic()
+    if left > 1:
+        try:
+            raw = chat(
+                recurring.TITLE_PROMPT, recurring.title_input(items), num_predict=30, timeout=left, queue_timeout=left
+            )
+            title = recurring.accept_title(raw, items)
+            if title:
+                return title, "model"
+        except (httpx.HTTPError, KeyError) as e:
+            log.info("Küme adı modelle üretilemedi (%s); anahtar kelimeler kullanılacak.", e)
+    return recurring.keyword_title(items, items[0].title), "keyword"
+
+
+def find_recurring(
+    tenant_id: str,
+    days: int = 30,
+    min_size: int = 4,
+    min_people: int = 3,
+    use_llm: bool = True,
+    budget: float | None = RECUR_TITLE_BUDGET,
+    fresh: bool = False,
+) -> dict:
+    """Son N günde farklı kişilerden gelen, anlamca aynı talepleri kümeler (sadece bu firma).
+    Bir Olay'a ya da Problem'e bağlı talepler `linked_ticket_ids`'e ayrılır; geriye yeterli yeni talep
+    kalmıyorsa küme `known_clusters`'a düşer (sorun zaten ele alınıyor)."""
+    if not tenant_id:
+        raise ValueError("tenant_id zorunlu")
+    key = (tenant_id, days, min_size, min_people)
+    if not fresh and (hit := _recurring_cache.get(key)):
+        return hit
+    sync_tickets(tenant_id)
+    now = datetime.now(UTC)
+    items, raw = _load_items(tenant_id, days=days)
+    if items and all(raw):
+        mode, threshold = "semantic", RECUR_THRESHOLD
+        vecs = np.array([np.fromstring(r[1:-1], sep=",", dtype=np.float32) for r in raw])
+        vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)
+    else:  # vektörü eksik talep var (Ollama kapalı): iki yöntem karıştırılmaz, hepsi kelimeyle kümelenir
+        mode, threshold = "keyword", RECUR_KW_THRESHOLD
+        vecs = recurring.keyword_vectors([i.text for i in items])
+
+    groups = []
+    for g in recurring.agglomerate(vecs, threshold):
+        if len(g) >= min_size and len({items[i].reporter for i in g}) >= min_people:
+            groups.append(g)
+    known = _known_clusters(tenant_id)
+    ids = recurring.match_known([{items[i].id for i in g} for g in groups], {k: v["members"] for k, v in known.items()})
+    deadline = None if budget is None else time.monotonic() + budget
+    out, saved, pending = {"clusters": [], "known_clusters": []}, [], False
+    for g, cid in zip(groups, ids):
+        old = known.get(cid) if cid else None
+        cid = cid or str(uuid.uuid4())
+        top = [items[i] for i in recurring.central(vecs, g)]
+        if old and (old["mode"] == "model" or not use_llm):
+            title, tmode = old["title"], old["mode"]
+        else:
+            title, tmode = _cluster_title(top, deadline if use_llm else 0)
+            pending = pending or (use_llm and tmode == "keyword")
+        members = [items[i] for i in g]
+        free = [m for m in members if not m.linked]
+        first_seen = old["first_seen"] if old else now
+        fresh_enough = len(free) >= min_size and len({m.reporter for m in free}) >= min_people
+        out["clusters" if fresh_enough else "known_clusters"].append(
+            {
+                "id": cid,
+                "title": title,
+                "title_mode": tmode,
+                "ticket_ids": [m.id for m in free],
+                "linked_ticket_ids": [m.id for m in members if m.linked],
+                "is_new": now - first_seen < timedelta(days=1),
+                "first_seen": first_seen.isoformat(),
+                "similarity": round(float(np.mean(vecs[g] @ vecs[g].mean(axis=0))), 3),
+                "sample_ids": [m.id for m in top],
+                **recurring.describe(free if fresh_enough else members, now),
+            }
+        )
+        saved.append((cid, title, tmode, [m.id for m in members]))
+    _save_clusters(tenant_id, saved)
+    clustered = sum(len(g) for g in groups)
+    res = {"mode": mode, "days": days, "threshold": threshold, "tickets": len(items), "noise": len(items) - clustered, **out}
+    _recurring_cache.put(key, res)
+    if pending and budget is not None and time.monotonic() >= deadline - 1:
+        # Süre yetmedi: kalan adları arka planda tamamla, sonraki açılışta hazır olsun
+        threading.Thread(
+            target=lambda: _quietly(find_recurring, tenant_id, days, min_size, min_people, True, None, True), daemon=True
+        ).start()
+    return res
+
+
+def _quietly(fn, *args) -> None:
+    try:
+        fn(*args)
+    except Exception as e:  # noqa: BLE001  arka plan işi; kullanıcı zaten cevabını aldı
+        log.warning("Arka plan işi başarısız: %s", e)
+
+
+def suggest_problem(tenant_id: str, ticket_ids: list[str], title: str | None = None, use_llm: bool = True) -> dict:
+    """Küme için kök neden + geçici çözüm önerisi. Dayanak: kümedeki çözülmüş taleplerin çözüm notları ve ilgili
+    makaleler. Kaynak yoksa öneri de yok. Makalesi olmayan küme için `article_gap` taslak bilgisini taşır."""
+    if not tenant_id:
+        raise ValueError("tenant_id zorunlu")
+    items, _ = _load_items(tenant_id, ids=ticket_ids)
+    none = {"suggestion": None, "message": "Öneri yok: bu sorun için çözüm notu ya da makale bulunamadı."}
+    if not items:
+        return {**none, "mode": "none", "article_gap": None}
+    title = pii.mask((title or "").strip())[:200] or recurring.keyword_title(items, items[0].title)
+    found = search(tenant_id, f"{title}\n{items[0].text}")
+    articles, seen = [], set()
+    for h in found["hits"]:
+        if h["confident"] and h["source_id"] not in seen and len(articles) < 2:
+            seen.add(h["source_id"])
+            articles.append({"type": "article", "id": h["source_id"], "title": h["title"], "text": h["text"]})
+    notes = recurring.common_notes(items, limit=5)
+    sources = [
+        {"type": "ticket", "id": n["ticket_ids"][0], "title": "Çözüm notu", "count": n["count"], "text": n["note"]}
+        for n in notes
+    ] + articles
+    # Bilgi boşluğu radarına köprü: backend'in POST /api/insights/knowledge-gaps/draft gövdesiyle aynı alanlar
+    gap = None if articles else {"topic": title, "ticketIds": [i.id for i in items]}
+    if not sources:
+        return {**none, "mode": "none", "article_gap": gap}
+
+    digest = hashlib.sha1("|".join([title, *sorted(i.id for i in items), *(s["text"] for s in sources)]).encode())
+    key = (tenant_id, digest.hexdigest())
+    if hit := _suggest_cache.get(key):
+        return hit
+    suggestion, mode, cacheable = None, "extract", True
+    if use_llm:
+        try:
+            raw = chat(
+                recurring.SUGGEST_PROMPT, recurring.suggest_input(title, items, sources),
+                num_predict=300, timeout=60, schema=recurring.SUGGEST_SCHEMA,
+            )  # fmt: skip
+            suggestion = recurring.check_suggestion(json.loads(raw), sources, [i.title for i in items])
+            mode = "model" if suggestion else mode
+        except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError) as e:
+            log.info("Öneri modelle üretilemedi (%s); en sık çözüm notu kullanılacak.", e)
+            cacheable = False  # model dönünce yeniden denensin
+    if suggestion is None and notes:
+        # Güvenli mod: model yazmaz, en çok işe yaramış çözüm notu olduğu gibi gösterilir
+        src = {k: v for k, v in sources[0].items() if k != "text"}
+        suggestion = {"root_cause": None, "workaround": notes[0]["note"], "sources": [src]}
+    if suggestion is None:
+        return {**none, "mode": "none", "article_gap": gap}
+    res = {"suggestion": suggestion, "message": None, "mode": mode, "article_gap": gap}
+    if cacheable:
+        _suggest_cache.put(key, res)
+    return res
+
+
+# ---------------- Doğal dille sorgu ----------------
+# Kategori tahmini: ölçümde (eval, "zor" cümleler) firmanın kendi taleplerine benzerlik, 3B dil modelinden belirgin
+# biçimde daha isabetli çıktı; model tek başına konu dışı cümleye bile kategori uyduruyor.
+GUESS_MIN_SIM, GUESS_MIN_CONF = 0.53, 0.6
+
+
+def category_vote(tenant_id: str, phrase: str, timeout: float) -> tuple[str, bool] | None:
+    """Anlaşılamayan kelimelere en çok benzeyen geçmiş taleplerin kategorisi: (kategori, kesin mi). Benzer yoksa None."""
+    q = vec_literal(embed([phrase], timeout=timeout)[0])
+    with db() as c:
+        rows = c.execute(
+            """SELECT 1 - (r.embedding <=> %s::vector), t."Category", t."Priority"
+               FROM rag_tickets r JOIN "Tickets" t ON t."Id" = r.id
+               WHERE r.tenant_id = %s::uuid AND t."TenantId" = %s::uuid AND r.embedding IS NOT NULL
+               ORDER BY r.embedding <=> %s::vector LIMIT 15""",
+            (q, tenant_id, tenant_id, q),
+        ).fetchall()
+    v = vote([(float(s), cat, pri) for s, cat, pri in rows], min_sim=0.4)
+    if not v or v["top_similarity"] < GUESS_MIN_SIM or not v["category"]["value"]:
+        return None
+    return v["category"]["value"], v["category"]["confidence"] >= GUESS_MIN_CONF
+
+
+def model_category(question: str, ignored: list[str], categories: list[str], deadline: float) -> str | None:
+    """Dil modelinin görüşü. Çıktı JSON şemasına zorlanır; geçersizse bir kez yeniden denenir."""
+    for _ in range(2):
+        left = deadline - time.monotonic()
+        if left < 0.3:
+            return None
+        raw = chat(
+            nlquery.MODEL_PROMPT, nlquery.model_input(question, ignored, categories),
+            num_predict=30, timeout=left, schema=nlquery.model_schema(categories), queue_timeout=left,
+        )  # fmt: skip
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            continue
+        if nlquery.valid_model_output(data, categories):
+            return None if data["category"] == "yok" else data["category"]
+    return None
+
+
+def guess_category(tenant_id: str, question: str, ignored: list[str], categories: list[str]) -> str | None:
+    """Önce firmanın geçmiş talepleri oylar. Oylama kararsızsa dil modeline sorulur ve ancak ikisi aynı
+    kategoriyi söylüyorsa kabul edilir. Toplam süre PARSE_LLM_TIMEOUT'u aşmaz."""
+    deadline = time.monotonic() + PARSE_LLM_TIMEOUT
+    v = category_vote(tenant_id, " ".join(ignored), PARSE_LLM_TIMEOUT)
+    if v is None or v[0] not in categories:
+        return None
+    if v[1]:
+        return v[0]
+    return v[0] if model_category(question, ignored, categories, deadline) == v[0] else None
+
+
+def parse_query(
+    tenant_id: str,
+    question: str,
+    categories: list[str],
+    departments: list[str],
+    people: list[nlquery.Person],
+    now: datetime | None = None,
+    use_llm: bool = True,
+) -> dict:
+    question = pii.mask((question or "").strip())[:300]
+    now = now or datetime.now(UTC)
+    unknown = {"entity": "tickets", "understood": False, "confidence": 0.0, "filter": {}, "group_by": None,
+               "metric": "count", "chips": [], "ignored": [], "message": "Anlayamadım, farklı yazar mısınız?"}  # fmt: skip
+    if not question or INJECTION.search(question):
+        return {**unknown, "mode": "blocked" if question else "none"}
+    lists = json.dumps([categories, departments, [[p.id, p.name] for p in people]], ensure_ascii=False)
+    key = (tenant_id, question, now.astimezone(nlquery.TR).date(), hashlib.sha1(lists.encode()).hexdigest(), use_llm)
+    if hit := _query_cache.get(key):
+        return hit
+    p = nlquery.parse(question, now, categories, departments, people)
+    mode, cacheable = "rules", True
+    # Cümle taleplerle ilgili ve açıklanamayan kelime var: hangi kategoriyi anlattığını tahmin et
+    if use_llm and categories and p.ignored and not p.category and (p.domain or p.found):
+        try:
+            if nlquery.apply_guess(p, guess_category(tenant_id, question, p.ignored, categories)):
+                mode = "model"
+        except (httpx.HTTPError, KeyError, psycopg.Error) as e:
+            log.info("Kategori tahmini yapılamadı (%s); kurallarla devam.", e)
+            cacheable = False
+    if not p.understood:
+        res = {**unknown, "mode": mode, "ignored": p.ignored}
+    else:
+        res = {
+            "entity": "tickets", "understood": True, "confidence": p.confidence, "mode": mode, "filter": p.filter(),
+            "date_label": p.date_label, "group_by": p.group_by, "metric": p.metric, "chips": list(p.chips.values()),
+            "ignored": p.ignored, "message": None,
+        }  # fmt: skip
+    if cacheable:
+        _query_cache.put(key, res)
+    return res
+
+
+def summarize_result(req: "SummaryRequest", use_llm: bool = True) -> dict:
+    """Sorgu sonucuna 2-3 cümle. Sayılar istekten gelir; model yeni sayı yazarsa şablon metin döner."""
+    groups = [{"key": g.key, "count": g.count, "value": g.value} for g in req.groups if g.key.strip()]
+    metric = req.metric if req.metric in summary.METRICS else "count"
+    args = (req.chips, req.total, metric, req.value, groups, req.group_by)
+    fallback = {"summary": summary.template(*args), "mode": "template"}
+    if not use_llm or req.total == 0 or any(INJECTION.search(x) for x in [*req.chips, *(g["key"] for g in groups)]):
+        return fallback
+    key = (req.tenant_id, "summary", json.dumps(args, ensure_ascii=False, sort_keys=True))
+    if hit := _query_cache.get(key):
+        return hit
+    prompt = "METİN: " + fallback["summary"]
+    for _ in range(2):
+        try:
+            text = summary.accept(chat(summary.SUMMARY_PROMPT, prompt, num_predict=120, timeout=15, queue_timeout=5), *args)
+        except (httpx.HTTPError, KeyError) as e:
+            log.info("Özet modelle yazılamadı (%s); şablon kullanılacak.", e)
+            return fallback
+        if text:
+            res = {"summary": text, "mode": "model"}
+            _query_cache.put(key, res)
+            return res
+    _query_cache.put(key, fallback)
+    return fallback
+
+
 # ---------------- Isıtma ----------------
 WARM: dict = {"state": "pending", "embed": False, "llm": False, "seconds": None, "detail": None}
 
@@ -583,6 +964,45 @@ def _start_warmup():
                 time.sleep(15)
 
         threading.Thread(target=run, daemon=True).start()
+
+
+def nightly(use_llm: bool = True) -> int:
+    """Tüm firmaların kümelerini, adlarını ve önerilerini önceden hesaplar; gündüz panel beklemeden açılır."""
+    done = 0
+    with db() as c:
+        tenants = [r[0] for r in c.execute('SELECT "Id"::text FROM "Tenants"')]
+    for tid in tenants:
+        try:
+            r = find_recurring(tid, use_llm=use_llm, budget=None, fresh=True)
+            for cl in r["clusters"]:
+                suggest_problem(tid, cl["ticket_ids"], cl["title"], use_llm=use_llm)
+            done += 1
+        except Exception as e:  # noqa: BLE001  bir firmanın hatası diğerlerini durdurmasın
+            log.warning("Gece hesabı yapılamadı (%s): %s", tid, e)
+    return done
+
+
+def seconds_until(hour: int, now: datetime) -> float:
+    local = now.astimezone(nlquery.TR)
+    nxt = local.replace(hour=hour, minute=0, second=0, microsecond=0)
+    if nxt <= local:
+        nxt += timedelta(days=1)
+    return (nxt - local).total_seconds()
+
+
+def _start_nightly():
+    if not WARMUP:
+        return
+
+    def run():
+        while True:
+            time.sleep(seconds_until(NIGHTLY_HOUR, datetime.now(UTC)))
+            try:
+                log.info("Gece hesabı bitti: %s firma", nightly())
+            except Exception as e:  # noqa: BLE001  veritabanı kapalıysa ertesi gece yeniden dener
+                log.warning("Gece hesabı başlatılamadı: %s", e)
+
+    threading.Thread(target=run, daemon=True).start()
 
 
 # ---------------- Güvenlik ----------------
@@ -663,6 +1083,7 @@ def health():
         "llm_model": LLM_MODEL,
         "threshold": SCORE_THRESHOLD,
         "duplicate_threshold": DUP_THRESHOLD,
+        "queue": GATE.stats(),
         "warmup": WARM,
     }
 
@@ -707,6 +1128,91 @@ def suggest_triage_endpoint(
     if not tid:
         raise HTTPException(status_code=400, detail="tenant_id zorunlu")
     return suggest_triage(tid, req.title, req.description)
+
+
+class RecurringRequest(BaseModel):
+    tenant_id: str
+    days: int = Field(default=30, ge=1, le=365)
+    min_size: int = Field(default=4, ge=2, le=100)
+    min_people: int = Field(default=3, ge=1, le=100)
+
+
+class SuggestionRequest(BaseModel):
+    tenant_id: str
+    ticket_ids: list[str] = Field(min_length=1, max_length=MAX_ITEMS)  # bir küme en fazla bu kadar olabilir
+    title: str | None = Field(default=None, max_length=300)
+
+
+class QueryPerson(BaseModel):
+    id: str
+    name: str
+
+
+class ParseQueryRequest(BaseModel):
+    tenant_id: str
+    question: str = Field(max_length=1000)
+    now: datetime | None = None
+    categories: list[str] = Field(default_factory=list, max_length=200)
+    departments: list[str] = Field(default_factory=list, max_length=500)
+    people: list[QueryPerson] = Field(default_factory=list)
+
+
+class SummaryGroup(BaseModel):
+    key: str = Field(max_length=200)
+    count: int = Field(ge=0)
+    value: float | None = None
+
+
+class SummaryRequest(BaseModel):
+    tenant_id: str
+    chips: list[str] = Field(default_factory=list, max_length=20)
+    total: int = Field(ge=0)
+    metric: str = "count"
+    value: float | None = None
+    groups: list[SummaryGroup] = Field(default_factory=list, max_length=500)
+    group_by: str | None = Field(default=None, max_length=30)  # category, department, … (parse-query ile aynı)
+
+
+def _tenant_or_400(value: str | None) -> str:
+    tid = _uuid_or_400(value, "tenant_id")
+    if not tid:
+        raise HTTPException(status_code=400, detail="tenant_id zorunlu")
+    return tid
+
+
+@app.post("/recurring")
+def recurring_endpoint(req: RecurringRequest, x_internal_key: str | None = Header(default=None)):
+    """Tekrarlayan sorunlar: son N günün taleplerinden anlamsal kümeler (sadece bu firma)."""
+    check_key(x_internal_key)
+    return find_recurring(_tenant_or_400(req.tenant_id), req.days, req.min_size, req.min_people)
+
+
+@app.post("/recurring/suggestion")
+def recurring_suggestion_endpoint(req: SuggestionRequest, x_internal_key: str | None = Header(default=None)):
+    """Küme için kaynaklı kök neden / geçici çözüm önerisi; dayanak yoksa suggestion=null."""
+    check_key(x_internal_key)
+    tid = _tenant_or_400(req.tenant_id)
+    ids = [x for t in req.ticket_ids if (x := _uuid_or_400(t, "ticket_ids"))]
+    return suggest_problem(tid, ids, req.title)
+
+
+@app.post("/parse-query")
+def parse_query_endpoint(req: ParseQueryRequest, x_internal_key: str | None = Header(default=None)):
+    """Cümle → filtre + güven puanı. SQL üretmez; backend filtreyi beyaz listeyle uygular."""
+    check_key(x_internal_key)
+    tid = _tenant_or_400(req.tenant_id)
+    now = req.now if req.now is None or req.now.tzinfo else req.now.replace(tzinfo=UTC)
+    return parse_query(
+        tid, req.question, req.categories, req.departments, [nlquery.Person(p.id, p.name) for p in req.people], now
+    )
+
+
+@app.post("/summarize")
+def summarize_endpoint(req: SummaryRequest, x_internal_key: str | None = Header(default=None)):
+    """Sorgu sonucuna kısa özet; metindeki her sayı istekte gelen sayılardan biridir."""
+    check_key(x_internal_key)
+    _tenant_or_400(req.tenant_id)
+    return summarize_result(req)
 
 
 @app.post("/reindex")
@@ -789,6 +1295,7 @@ def _rewrite_followup(question: str, history: list[dict], use_llm: bool) -> tupl
 def answer_question(
     tenant_id: str, question: str, use_llm: bool = True, history=None
 ) -> dict:
+    deadline = time.monotonic() + ASK_BUDGET
     # KVKK kalkanı: soru ve geçmiş sohbetteki TC/kart/IBAN/şifre modele hiç gitmez
     question = pii.mask((question or "").strip())
     if not question:
@@ -863,6 +1370,8 @@ def answer_question(
             answer = chat(
                 SYSTEM_PROMPT,
                 f"<baglam>\n{context}\n</baglam>\n\n{prev}Soru: {query}",
+                timeout=max(1.0, deadline - time.monotonic() - 5),
+                queue_timeout=max(1.0, min(QUEUE_TIMEOUT, deadline - time.monotonic() - 10)),
             )
             generated = True
         except (httpx.HTTPError, KeyError):

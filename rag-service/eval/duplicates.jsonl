@@ -1,0 +1,20 @@
+{"title": "VPN 809 hatası alıyorum", "description": "Evden bağlanamıyorum, 809 yazıyor.", "expect": "vpn-809"}
+{"title": "vpn açılmıyo hata 809", "description": "", "expect": "vpn-809"}
+{"title": "Üçüncü kat yazıcısında kağıt sıkıştı", "description": "Çıktı alamıyoruz.", "expect": "yazici-kagit"}
+{"title": "Yazıcı kağıdı sıkıştırıyor", "description": "", "expect": "yazici-kagit"}
+{"title": "Outlook durmadan parola istiyor", "description": "Doğru yazıyorum ama kapanmıyor.", "expect": "outlook-sifre"}
+{"title": "Outlook şifre soruyor", "description": "", "expect": "outlook-sifre"}
+{"title": "ERP fatura modülünde yetkim yok", "description": "", "expect": "erp-yetki"}
+{"title": "Fatura ekranında yetki hatası", "description": "ERP yetkiniz yok diyor.", "expect": "erp-yetki"}
+{"title": "Hesabım kilitli, giremiyorum", "description": "", "expect": "hesap-kilit"}
+{"title": "Windows oturumu hesap kilitlendi diyor", "description": "", "expect": "hesap-kilit"}
+{"title": "Teams'te mikrofonum çalışmıyor", "description": "Beni duymuyorlar.", "expect": "teams-ses"}
+{"title": "Toplantıda sesim karşıya gitmiyor", "description": "Teams kullanıyorum.", "expect": "teams-ses"}
+{"title": "Projeksiyon cihazı lazım", "description": "Yarınki sunum için.", "expect": null}
+{"title": "Klavye tuşu kırıldı", "description": "Boşluk tuşu çalışmıyor.", "expect": null}
+{"title": "Kahve makinesi bozuldu", "description": "Mutfaktaki makine çalışmıyor.", "expect": null}
+{"title": "Photoshop lisansı istiyorum", "description": "Tasarım için gerekli.", "expect": null}
+{"title": "Araç takip ekranı açılmıyor", "description": "Depo tabletinde beyaz sayfa geliyor.", "expect": null}
+{"title": "Telefon hattı taşınsın", "description": "Yeni masama dahili numaram aktarılsın.", "expect": null}
+{"title": "Yazıcıya toner lazım", "description": "Siyah toner bitti.", "expect": null}
+{"title": "VPN kurulumu nasıl yapılır", "description": "Yeni laptopuma kurulmasını istiyorum.", "expect": null}

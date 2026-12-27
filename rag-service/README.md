@@ -47,6 +47,19 @@ kendi konusu yok) LLM'e tek başına anlaşılır soruya çevirtilir; LLM'in yaz
 - Backend uçları: `POST /api/tickets/similar`, `POST /api/tickets/suggest-triage`. Backend RAG'den gelen
   sonuçları firma filtresinden bir kez daha geçirir; RAG kapalıysa kendi kelime benzerliğine düşer.
 
+### Tekrarlayan sorunlar ve doğal dille sorgu
+Yöntem, sözleşme ve sınırlar: [docs/YAPAY-ZEKA.md](../docs/YAPAY-ZEKA.md).
+
+| Uç | Ne yapar | Dosya |
+|---|---|---|
+| `POST /recurring` | Son N günün benzer taleplerini kümeler, ad verir | `recurring.py` |
+| `POST /recurring/suggestion` | Küme için kaynaklı kök neden / geçici çözüm; dayanak yoksa "öneri yok" | `recurring.py`, `grounding.py` |
+| `POST /parse-query` | Cümleyi beyaz listedeki süzgece çevirir (SQL yok) | `nlquery.py` |
+| `POST /summarize` | Sorgu sonucunu 2–3 cümleyle anlatır; sayılar denetlenir | `summary.py`, `grounding.py` |
+
+### Model kuyruğu
+Ollama'ya aynı anda en fazla `MODEL_SLOTS` çağrı gider (`runtime.py`). `QUEUE_TIMEOUT` aşılırsa istek modelsiz tamamlanır. Durum: `GET /health` → `queue`.
+
 ### Isıtma
 Servis açılınca arka planda iki model bir kez çağrılır ve tüm firmaların indeksleri hazırlanır; ilk soru yavaş gelmez.
 Modeller Ollama'da `OLLAMA_KEEP_ALIVE` (varsayılan 30 dk) boyunca bellekte kalır. Durum `GET /health` → `warmup`.
@@ -57,6 +70,7 @@ Sunumdan önce elle: `curl -X POST -H "X-Internal-Key: <RAG_API_KEY>" http://loc
 |---|---|
 | Ollama kapalı | Kelime aramasıyla "güvenli mod": daha az soruya cevap verir ama uydurmaz |
 | LLM hata verdi | En uygun makale parçası olduğu gibi gösterilir |
+| Model sırası çok uzadı | Beklemeden modelsiz cevap: makale parçası, kelime araması, kural |
 | Takip sorusunu LLM çeviremedi | Önceki sorunun konusu eklenerek aranır |
 | RAG servisi kapalı | Backend kendi bilgi bankası aramasına / kelime benzerliğine düşer |
 | Geri bildirim tablosu okunamadı | Bonus uygulanmaz, arama aynen çalışır |
@@ -64,7 +78,8 @@ Sunumdan önce elle: `curl -X POST -H "X-Internal-Key: <RAG_API_KEY>" http://loc
 
 ## Uçlar
 `POST /ask`, `POST /search`, `POST /reindex?tenant_id=`, `POST /coverage` (bilgi boşluğu radarı),
-`POST /similar-tickets`, `POST /suggest-triage`, `POST /warmup`, `POST /ocr`, `POST /extract`, `GET /health`
+`POST /similar-tickets`, `POST /suggest-triage`, `POST /recurring`, `POST /recurring/suggestion`,
+`POST /parse-query`, `POST /summarize`, `POST /warmup`, `POST /ocr`, `POST /extract`, `GET /health`
 
 ## Ayarlar (docker-compose.yml → rag)
 | Değişken | Varsayılan | Ne işe yarar |
@@ -74,13 +89,22 @@ Sunumdan önce elle: `curl -X POST -H "X-Internal-Key: <RAG_API_KEY>" http://loc
 | `TRIAGE_MIN_SIM` | 0.55 | Kategori/öncelik önerisinde oy verecek ticket'ın en az benzerliği |
 | `OLLAMA_KEEP_ALIVE` | 30m | Modellerin bellekte kalma süresi |
 | `WARMUP` | true | Açılışta ısıtma |
+| `MODEL_SLOTS` | 2 | Aynı anda en fazla model çağrısı (`.env`: `RAG_MODEL_SLOTS`) |
+| `QUEUE_TIMEOUT` | 20 | Model sırasında en çok bekleme (sn) |
+| `RECUR_THRESHOLD` | 0.64 | Küme içi en az ortalama benzerlik (`.env`: `RAG_RECUR_THRESHOLD`; `eval/calibrate.py` ile ayarlanır) |
+| `PARSE_LLM_TIMEOUT` | 3.5 | Cümleden filtrede modele ayrılan toplam süre (sn) |
+| `ASK_BUDGET` | 50 | Asistan cevabının toplam süre sınırı (sn) |
+| `CACHE_TTL` | 300 | Küme, öneri ve sorgu önbelleği (sn) |
+| `NIGHTLY_HOUR` | 3 | Kümelerin önceden hesaplandığı saat (Türkiye) |
 
 ## Doğruluğu ölçmek
 ```
+docker compose exec rag python eval/run_all.py           # hepsi tek raporda: asistan, yinelenen, kümeleme, cümleden filtre, özet
+docker compose exec rag python eval/run_all.py --hizli   # dil modeli olmadan
 docker compose exec rag python eval/run_eval.py          # hızlı: arama + karar
 docker compose exec rag python eval/run_eval.py --llm    # LLM cevaplarıyla (takip sorularını da LLM çevirir)
 ```
-Rapor `eval/rapor.md` dosyasına yazılır: doğru kaynak oranı, doğru red oranı, **uydurma oranı**, ortalama ve
+Toplu rapor: [`eval/DEGERLENDIRME.md`](eval/DEGERLENDIRME.md). `run_eval.py` raporu `eval/rapor.md` dosyasına yazılır: doğru kaynak oranı, doğru red oranı, **uydurma oranı**, ortalama ve
 en yavaş %5 cevap süresi, takip sorusu doğruluğu ve önerilen güven eşiği.
 Soru seti: `eval/questions.json` (50 soru: 40 bilgi bankası, 10 kapsam dışı/güvenlik/başka firma) ve
 `eval/followups.json` (takip soruları).

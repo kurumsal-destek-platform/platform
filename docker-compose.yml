@@ -32,7 +32,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${APP_ENV:-Development}
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__Default: Host=db;Port=5432;Database=platform;Username=platform;Password=${DB_PASSWORD:-platform}
+      # Havuz sınırı: PostgreSQL en fazla 100 bağlantı kabul eder. API hepsini alırsa yedekleme ve yapay zekâ bağlanamaz (docs/YUK-TESTI.md)
+      ConnectionStrings__Default: Host=db;Port=5432;Database=platform;Username=platform;Password=${DB_PASSWORD:-platform};Maximum Pool Size=70
       # Demo şirketleri (Anka, Mavi) yüklensin mi? Gerçek kurulumda .env'de DEMO_DATA=false
       Seed__Demo: ${DEMO_DATA:-true}
       Logging__Json: ${LOG_JSON:-false}
@@ -123,10 +124,20 @@ services:
     command:
       - |
         while true; do
+          # Veritabanı hazır olmadan başlama; önce geçici dosyaya yaz, okunabildiğini doğrula, sonra asıl adını ver.
+          # Böylece yarım/boş yedek kalmaz. Başarısızsa 24 saat değil 5 dakika sonra yeniden dene; eski yedekler
+          # ancak yenisi alınınca silinir.
+          until pg_isready -q -h db -U platform; do sleep 3; done
           f=/backups/platform-$$(date +%Y%m%d-%H%M).dump
-          pg_dump -h db -U platform -d platform -Fc -f "$$f" && echo "Yedek alındı: $$f"
-          find /backups -name 'platform-*.dump' -mtime +7 -delete
-          sleep 86400
+          t=/backups/alinan-yedek.tmp
+          if pg_dump -h db -U platform -d platform -Fc -f "$$t" && pg_restore -l "$$t" > /dev/null && mv "$$t" "$$f"; then
+            echo "Yedek alındı: $$f"
+            find /backups -name 'platform-*.dump' -mtime +7 -delete
+            sleep 86400
+          else
+            echo "YEDEK ALINAMADI, 5 dakika sonra yeniden denenecek" >&2
+            sleep 300
+          fi
         done
 
   rag:
@@ -140,12 +151,18 @@ services:
       DATABASE_URL: postgresql://platform:${DB_PASSWORD:-platform}@db:5432/platform
       # Ollama Docker'da değil, bilgisayarın kendisinde çalışır
       OLLAMA_URL: http://host.docker.internal:11434
+      # Cevap yazan model. 8 GB ekran kartında daha doğru seçenek: qwen2.5:7b (önce: ollama pull qwen2.5:7b; docs/YAPAY-ZEKA.md)
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
       # Güven eşiği: eval/run_eval.py raporundaki "Önerilen eşik" buraya yazılır (.env'de RAG_THRESHOLD=0.5 gibi)
       SCORE_THRESHOLD: ${RAG_THRESHOLD:-0.45}
       # Yinelenen ticket uyarısı: bu benzerliğin üstündeki açık ticket'lar gösterilir
       DUP_THRESHOLD: ${RAG_DUP_THRESHOLD:-0.72}
       # Modeller Ollama'nın belleğinde ne kadar kalsın (sunum sırasında soğumasın)
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      # Ollama'ya aynı anda en fazla kaç çağrı gitsin (gerisi sırada bekler). GPU'lu sunucuda artırılabilir
+      MODEL_SLOTS: ${RAG_MODEL_SLOTS:-2}
+      # Tekrarlayan sorun tespiti: küme içi en az benzerlik (yükseltmek = daha az ama daha kesin küme)
+      RECUR_THRESHOLD: ${RAG_RECUR_THRESHOLD:-0.64}
       # Sadece API'den gelen istekler (bu anahtarla) kabul edilir; firma verisi dışarıdan sorgulanamaz
       INTERNAL_API_KEY: ${RAG_API_KEY:-gelistirme-rag-anahtari-degistirin}
       # Otomatik kontrol (smoke_test) Mailpit'i bu bilgiyle okur

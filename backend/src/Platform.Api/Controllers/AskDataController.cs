@@ -8,6 +8,7 @@ using Platform.Infrastructure;
 namespace Platform.Api.Controllers;
 
 public record AskDataRequest(string Question);
+public record AskSummaryRequest(string[]? Chips, int Total, string? Metric, double? Value, string? GroupBy, AiSuggestions.SummaryGroup[]? Groups);
 
 // Doğal dille arama ve rapor: "bu ay muhasebede SLA'yı aşan talepler", "geçen hafta kategoriye göre kaç talep geldi"
 // Önce RAG'deki dil modeline (/parse-query) sorulur; yoksa Türkçe kurallarla çözülür. Her iki durumda da filtre
@@ -70,7 +71,7 @@ public class AskDataController : ApiControllerBase
         {
             question, mode, understood = f.Understood,
             filter = new { f.DateLabel, f.From, f.To, f.Statuses, f.Priorities, f.Categories, f.Departments, f.AssigneeId, f.ReporterId, f.Unassigned, f.SlaBreached, f.GroupBy, f.Metric },
-            chips = f.Chips,
+            chips = f.Chips, ignored = f.Ignored,
             total = rows.Count, value = Measure(f.Metric, rows), groups,
             tickets = rows.Take(50).Select(t => new
             {
@@ -78,6 +79,23 @@ public class AskDataController : ApiControllerBase
                 reporterName = names.GetValueOrDefault(t.ReporterId), assigneeName = t.AssigneeId is Guid g ? names.GetValueOrDefault(g) : null,
             }),
         });
+    }
+
+    // Ekrandaki sonucun 2-3 cümlelik özeti. Ayrı uçtur: sonuç beklemeden görünür, özet arkadan gelir. Veritabanına bakmaz.
+    [HttpPost("summary")]
+    public async Task<IActionResult> Summary(AskSummaryRequest req, CancellationToken ct)
+    {
+        string Cut(string? s) => s is null ? "" : s.Length > 200 ? s[..200] : s;
+        var metric = req.Metric is "avg_resolution_hours" or "csat" ? req.Metric : "count";
+        var j = await AiSuggestions.PostAsync(_http, _cfg, "/summarize", new
+        {
+            tenant_id = Db.CurrentTenantId.ToString(), chips = (req.Chips ?? Array.Empty<string>()).Take(20).Select(Cut), total = Math.Max(0, req.Total),
+            metric, value = metric == "count" ? null : req.Value, group_by = req.GroupBy is { Length: <= 30 } ? req.GroupBy : null,
+            groups = (req.Groups ?? Array.Empty<AiSuggestions.SummaryGroup>()).Where(g => g.Count >= 0).Take(200)
+                .Select(g => new { key = Cut(g.Key), count = g.Count, value = metric == "count" ? null : g.Value }),
+        }, 40, ct);
+        var summary = j is JsonElement e && e.TryGetProperty("summary", out var s) ? s.GetString() : null;
+        return Ok(new { summary, mode = summary is null ? null : j!.Value.TryGetProperty("mode", out var m) ? m.GetString() : null });
     }
 
     private record Hit(Guid Id, string Title, string Status, string Priority, string Category, Guid ReporterId, Guid? AssigneeId,
@@ -154,6 +172,7 @@ public class AskDataController : ApiControllerBase
             var m = j.TryGetProperty("metric", out var me) ? me.GetString() : null;
             f.Metric = m is "avg_resolution_hours" or "csat" ? m : "count";
             if (j.TryGetProperty("chips", out var ch) && ch.ValueKind == JsonValueKind.Array) f.Chips.AddRange(ch.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).Take(10));
+            if (j.TryGetProperty("ignored", out var ig) && ig.ValueKind == JsonValueKind.Array) f.Ignored.AddRange(ig.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).Take(10));
             return f;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or FormatException) { return null; }

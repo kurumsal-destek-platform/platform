@@ -44,9 +44,9 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
   const base: Cmd[] = useMemo(() => {
     const pages: [string, string, string?][] = [
       ["/", "Sizin için", "ana sayfa"], ["/projects", "Projeler"], ["/tickets", "Ticketlar"], ["/kb", "Bilgi bankası", "makale"],
-      ["/assistant", "Asistan", "yapay zeka soru"], ["/profile", "Profil", "şifre"],
+      ["/assistant", "Asistan", "yapay zeka soru"], ["/ask-data", "Cümleyle arama", "rapor sorgu filtre"], ["/profile", "Profil", "şifre"],
       ...(isSupport ? [
-        ["/tickets?tab=all", "Tüm talepler", "kuyruk destek"], ["/incidents", "Büyük olaylar", "incident"], ["/insights/gaps", "Bilgi boşlukları", "radar"],
+        ["/tickets?tab=all", "Tüm talepler", "kuyruk destek"], ["/incidents", "Büyük olaylar", "incident"], ["/insights/gaps", "Bilgi boşlukları", "radar"], ["/problems", "Tekrarlayan sorunlar", "problem kök neden"],
         ["/tickets?sla=breached", "SLA'sı aşılan ticketlar"],
       ] as [string, string, string?][] : []),
       ...(isManager ? [

@@ -15,7 +15,12 @@ public class DashboardController : ApiControllerBase
     public async Task<IActionResult> Summary()
     {
         if (!IsManagerOrAdmin) return Forbidden("Gösterge panelini sadece yöneticiler görebilir.");
+        // İçerik kişiye göre değişmez. 10 sn önbellek: aynı anda açan yöneticiler için 100.000 talep tek kez özetlenir (docs/YUK-TESTI.md)
+        return Ok(await ShortCache.GetOrAddAsync($"dashboard:{Db.CurrentTenantId}", TimeSpan.FromSeconds(10), BuildAsync));
+    }
 
+    private async Task<object> BuildAsync()
+    {
         var names = await UserNamesAsync();
         var now = DateTime.UtcNow;
         var items = await Db.WorkItems.Where(w => w.Type != "Epic").ToListAsync();
@@ -35,24 +40,24 @@ public class DashboardController : ApiControllerBase
         var projects = await Db.Projects.ToListAsync();
         var activeSprints = await Db.Sprints.Where(s => s.Status == SprintStatus.Active).ToListAsync();
 
-        return Ok(new
+        return new
         {
             workItems = new
             {
                 total = items.Count,
-                byStatus = WorkItemStatus.All.Select(s => new { status = s, count = items.Count(i => i.Status == s) }),
+                byStatus = WorkItemStatus.All.Select(s => new { status = s, count = items.Count(i => i.Status == s) }).ToList(),
                 overdue = items.Count(i => i.DueDate < now && i.Status != WorkItemStatus.Done),
                 unassigned = items.Count(i => i.AssigneeId == null && i.Status != WorkItemStatus.Done),
                 byAssignee = items.Where(i => i.AssigneeId != null && i.Status != WorkItemStatus.Done)
                     .GroupBy(i => i.AssigneeId!.Value)
                     .Select(g => new { name = names.GetValueOrDefault(g.Key, "?"), open = g.Count(), points = g.Sum(i => i.StoryPoints ?? 0) })
-                    .OrderByDescending(x => x.open),
+                    .OrderByDescending(x => x.open).ToList(),
             },
             tickets = new
             {
                 total = ticketTotal,
                 open = ticketOpen,
-                byStatus = TicketStatus.All.Select(s => new { status = s, count = byStatusMap.GetValueOrDefault(s) }),
+                byStatus = TicketStatus.All.Select(s => new { status = s, count = byStatusMap.GetValueOrDefault(s) }).ToList(),
                 byCategory,
                 avgResolutionHours = avgHours,
             },
@@ -80,7 +85,7 @@ public class DashboardController : ApiControllerBase
                         donePoints = si.Where(i => i.Status == WorkItemStatus.Done).Sum(i => i.StoryPoints ?? 0),
                     },
                 };
-            }),
-        });
+            }).ToList(),
+        };
     }
 }

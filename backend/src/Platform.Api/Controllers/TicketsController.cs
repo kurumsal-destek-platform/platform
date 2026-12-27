@@ -101,10 +101,11 @@ public class TicketsController : ApiControllerBase
     [HttpGet("mine")]
     public async Task<IActionResult> Mine([FromQuery] int? page, [FromQuery] int? pageSize)
     {
-        // Takip edilenler GIN indeksiyle ayrı bulunur: "Watchers dizisi içerir" koşulu VEYA'nın içinde indeks kullanamaz
+        // Takip edilenler ayrı bulunur: "Watchers dizisi içerir" koşulu VEYA'nın içinde indeks kullanamaz.
+        // cardinality koşulu kısmi indeksi (IX_Tickets_TenantId_Takipcili) devreye sokar; kaldırılırsa tüm tablo taranır
         var me = Me;
         var watched = await Db.Database.SqlQueryRaw<Guid>(
-            "SELECT \"Id\" AS \"Value\" FROM \"Tickets\" WHERE \"TenantId\" = {0} AND \"Watchers\" @> ARRAY[{1}]::uuid[]",
+            "SELECT \"Id\" AS \"Value\" FROM \"Tickets\" WHERE \"TenantId\" = {0} AND cardinality(\"Watchers\") > 0 AND \"Watchers\" @> ARRAY[{1}]::uuid[]",
             Db.CurrentTenantId ?? Guid.Empty, me).ToListAsync();
         var q = Db.Tickets.Where(t => t.ReporterId == me || t.AssigneeId == me || watched.Contains(t.Id)).OrderByDescending(t => t.CreatedAt);
         var total = await q.CountAsync();
@@ -162,13 +163,19 @@ public class TicketsController : ApiControllerBase
                 total = await q.CountAsync();
                 pageItems = await q.Skip((p - 1) * size).Take(size).ToListAsync();
             }
-            // Filtre düğmelerindeki sayılar: açık ticketlar arasında
-            var openOnes = await searched.Where(t => Sla.OpenStatuses.Contains(t.Status)).ToListAsync();
-            var counts = new
+            // Filtre düğmelerindeki sayılar: açık ticketlar arasında. Bütün açık talepleri okur; arama yokken 10 sn önbellekte
+            async Task<object> CountsAsync()
             {
-                breached = openOnes.Count(t => Sla.Summary(t, now) == "breached"),
-                atRisk = openOnes.Count(t => Sla.Summary(t, now) == "at_risk"),
-            };
+                var openOnes = await searched.Where(t => Sla.OpenStatuses.Contains(t.Status)).ToListAsync();
+                return new
+                {
+                    breached = openOnes.Count(t => Sla.Summary(t, now) == "breached"),
+                    atRisk = openOnes.Count(t => Sla.Summary(t, now) == "at_risk"),
+                };
+            }
+            var counts = string.IsNullOrWhiteSpace(search) && (string.IsNullOrEmpty(status) || TicketStatus.All.Contains(status))
+                ? await ShortCache.GetOrAddAsync($"ticketcounts:{Db.CurrentTenantId}:{status}", TimeSpan.FromSeconds(10), CountsAsync)
+                : await CountsAsync();
             var n = await UserNamesAsync();
             var k = await ItemKeysAsync(pageItems);
             return Ok(new { items = pageItems.Select(t => ToDto(t, n, k)), total, page = p, pageSize = size,

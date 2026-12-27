@@ -21,6 +21,9 @@ TURLER = [
     ("talep_detayi", "Destek: talep detayı"),
     ("pano", "Yönetici: gösterge paneli"),
     ("sla_raporu", "Yönetici: SLA raporu"),
+    ("mesaj", "Destek: talebe mesaj"),
+    ("giris", "Giriş"),
+    ("asistan", "Asistan sorusu (yapay zekâ, genel p95'e girmez)"),
 ]
 
 
@@ -39,12 +42,14 @@ def m(d: dict, ad: str, alan: str, varsayilan=None):
 
 
 def ozet(d: dict) -> dict:
+    # Asistan hariç süreler; bu ayrımı yapmayan eski sonuç dosyalarında bütün istekler
+    sure = "islem{grup:uygulama}" if "islem{grup:uygulama}" in d["metrics"] else "http_req_duration"
     return {
         "istek_sn": m(d, "http_reqs", "rate", 0.0),
         "istek": m(d, "http_reqs", "count", 0),
-        "p50": m(d, "http_req_duration", "med", 0.0),
-        "p95": m(d, "http_req_duration", "p(95)", 0.0),
-        "p99": m(d, "http_req_duration", "p(99)", 0.0),
+        "p50": m(d, sure, "med", 0.0),
+        "p95": m(d, sure, "p(95)", 0.0),
+        "p99": m(d, sure, "p(99)", 0.0),
         "hata": m(d, "http_req_failed", "rate", 0.0) * 100,
         "esikler": all(t["ok"] for t in _esikler(d)),
     }

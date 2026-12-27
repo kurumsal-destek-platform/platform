@@ -9,6 +9,7 @@ public record CreateProblemRequest(string Title, string? Description, Guid[]? Ti
 public record UpdateProblemRequest(string? Title, string? Description, string? RootCause, string? Workaround, string? Status, string? Priority, Guid? OwnerId);
 public record LinkTicketsRequest(Guid[] TicketIds);
 public record ResolveProblemRequest(string Resolution, bool ResolveLinkedTickets = false);
+public record ProblemSuggestionRequest(Guid[] TicketIds, string? Title);
 public record ProblemWorkItemRequest(string ProjectKey, string? Type, Guid? AssigneeId);
 
 // Problem kayıtları ve tekrarlayan sorun önerileri (destek ekibi). Aynı sorunu 10 kez çözmek yerine kök nedeni bulmak:
@@ -56,6 +57,23 @@ public class ProblemsController : ApiControllerBase
             // Kaba maliyet: her talep bir destek emeği. Problemi çözmek bu tekrarı durdurur.
             sample = c.TicketIds.Take(5).Select(id => titles.TryGetValue(id, out var t) ? new { t.Id, t.Title, t.Status } : null),
         }));
+    }
+
+    // Kök neden + geçici çözüm önerisi. Sadece öneridir: probleme yazmak ve duyurmak destek ekibinin kararıdır.
+    [HttpPost("suggestion")]
+    public async Task<IActionResult> Suggest(ProblemSuggestionRequest req, CancellationToken ct)
+    {
+        if (!IsSupport) return Forbidden("Bu ekran destek ekibi içindir.");
+        var wanted = (req.TicketIds ?? Array.Empty<Guid>()).Distinct().Take(3000).ToList();
+        // Firma süzgeci burada: başka firmanın talep kimliği servise hiç gitmez
+        var notes = await Db.Tickets.Where(t => wanted.Contains(t.Id)).Select(t => new AiSuggestions.Note(t.Id, t.ResolutionNote)).ToListAsync(ct);
+        if (notes.Count == 0) return BadRequest(new { message = "Talep bulunamadı." });
+        var title = Clean(req.Title?.Trim());
+        if (title?.Length > 200) title = title[..200];
+        var ids = notes.Select(n => n.TicketId).ToHashSet();
+        var j = await AiSuggestions.PostAsync(_http, _cfg, "/recurring/suggestion",
+            new { tenant_id = Db.CurrentTenantId.ToString(), ticket_ids = ids, title }, 60, ct);
+        return Ok(j is null ? AiSuggestions.FromNotes(notes) : AiSuggestions.Read(j.Value, ids));
     }
 
     [HttpGet]

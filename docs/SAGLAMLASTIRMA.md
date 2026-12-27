@@ -9,7 +9,7 @@
 3. Cevap: `chips` (arayüzde "şöyle anladım" çipleri, kullanıcı düzeltebilir), `total`, `value` (sayı / ortalama çözüm saati / memnuniyet), `groups` (kategori, departman, kişi, öncelik, durum, gün, hafta, ay), ilk 50 talep.
 4. Çalışan sadece kendi taleplerinde sorgular (kişi ve departman gruplaması kapalı).
 
-**RAG için sözleşme (Naciye):** istek `{tenant_id, question, now, categories, departments, people:[{id,name}]}` → cevap `{confidence, filter:{status[], priority[], category[], department[], created_from, created_to, assignee, reporter, sla_breached, unassigned}, group_by, metric, chips[]}`. Tarihleri model değil kural çözerse daha güvenilir (yol haritası: 2. hafta).
+**RAG için sözleşme (Naciye):** istek `{tenant_id, question, now, categories, departments, people:[{id,name}]}` → cevap `{confidence, filter:{status[], priority[], category[], department[], created_from, created_to, assignee, reporter, sla_breached, unassigned}, group_by, metric, chips[]}`. Tarihleri model değil kural çözerse daha güvenilir (yol haritası: 2. hafta). RAG tarafı hazır; nasıl çalıştığı, ek alanları ve ölçümü: [YAPAY-ZEKA.md](YAPAY-ZEKA.md).
 
 ## Performans indeksleri
 

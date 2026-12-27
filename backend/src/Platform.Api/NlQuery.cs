@@ -23,6 +23,7 @@ public sealed class NlFilter
     public string? GroupBy { get; set; }           // category | department | assignee | priority | status | day | week | month
     public string Metric { get; set; } = "count";  // count | avg_resolution_hours | csat
     public List<string> Chips { get; set; } = new();   // kullanıcıya "şöyle anladım" diye gösterilir, düzeltebilir
+    public List<string> Ignored { get; set; } = new(); // anlaşılamayan kelimeler: arayüz "şunu dikkate almadım" der
     public bool Understood => Chips.Count > 0 || GroupBy is not null || Metric != "count";
 }
 
