@@ -1278,6 +1278,150 @@ def _():
     return OK, f"VIP: {', '.join(x['fullName'] for x in e[:3])} · {len(areas)} alan"
 
 
+# ------------------------------------------------------------------ belge, kaynaklı cevap, anlamsal talep araması
+DOC_V1 = """# Fikstür deposu kuralları
+
+## Fikstür teslimi
+Fikstür teslimi için depo sorumlusuna FX-7741 formunu imzalatın. Teslim saatleri 09:00 ile 16:00 arasıdır.
+
+## Fikstür iadesi
+Fikstür iadesi en geç 5 iş günü içinde yapılır. Hasarlı parça için tutanak düzenlenir.
+"""
+
+
+def upload(tok: str, text: str, name: str = "fikstur-deposu.md", method: str = "POST", path: str = "", **data) -> httpx.Response:
+    return c.request(method, f"{API}/api/kb/documents{path}", headers=H(tok), files={"file": (name, text.encode())}, data=data, timeout=60)
+
+
+def reindex() -> None:
+    c.post(f"{RAG}/reindex", params={"tenant_id": S["me"]["tenantId"]}, timeout=120)
+
+
+def ask(tok: str, q: str, **k) -> dict:
+    r = c.post(f"{API}/api/assistant/ask", headers=H(tok), json={"question": q, **k}, timeout=120)
+    assert r.status_code == 200, f"asistan HTTP {r.status_code}"
+    return r.json()
+
+
+@check("Belge: yükleme, tekrar ve hatalı dosya denetimi")
+def _():
+    for d in c.get(f"{API}/api/kb/documents", headers=H(S["tok"])).json():  # önceki koşudan kalan deneme belgesi
+        if d["fileName"].startswith(("fikstur-deposu", "bozuk-deneme")):
+            c.delete(f"{API}/api/kb/documents/{d['id']}", headers=H(S["tok"]))
+    r = upload(S["tok"], DOC_V1, accessScope="support")
+    assert r.status_code == 200, f"yükleme HTTP {r.status_code}: {r.text[:150]}"
+    S["doc"] = r.json()["document"]["id"]
+    assert r.json()["added"] == 2, f"{r.json()['added']} bölüm (2 bekleniyordu)"
+    r = upload(S["tok"], DOC_V1, "baska-ad.md")
+    assert r.status_code == 409 and r.json()["code"] == "duplicate_document", f"aynı dosya ikinci kez alındı: HTTP {r.status_code}"
+    r = upload(S["tok"], "PDF degil", "bozuk-deneme.pdf")
+    assert r.status_code == 422 and r.json()["code"] == "document_unreadable", f"bozuk dosya: HTTP {r.status_code}"
+    bad = c.get(f"{API}/api/kb/documents/{r.json()['documentId']}", headers=H(S["tok"])).json()["document"]
+    assert bad["status"] == "failed" and bad["error"], "hata kaydı tutulmadı"
+    c.delete(f"{API}/api/kb/documents/{bad['id']}", headers=H(S["tok"]))
+    assert upload(S["tok"], "x", "zararli.exe").status_code == 400, "exe kabul edildi"
+    emp, _ = login("deniz@mavi.com")
+    assert upload(emp, DOC_V1).status_code == 403, "çalışan belge yükleyebildi"
+    assert c.get(f"{API}/api/kb/documents/{S['doc']}", headers=H(emp)).status_code == 403, "çalışan belge ayrıntısını gördü"
+    return OK, "2 bölüm; aynı dosya 409, bozuk 422 + hata kaydı, exe 400, çalışan 403"
+
+
+@check("Asistan: kaynaklı cevap + erişim kapsamı")
+def _():
+    reindex()
+    q = "Fikstür teslimi için hangi form imzalatılır?"
+    r = ask(S["tok"], q)
+    assert r["outcome"] == "answered" and "7741" in r["answer"], f"{r['outcome']}: {r.get('answer', r.get('message'))}"
+    s = r["sources"][0]
+    assert s["source_type"] == "document" and s["document_name"] == "fikstur-deposu.md" and s["section"], f"kaynak alanları eksik: {s}"
+    assert r["citations"], "cümle-kaynak eşlemesi yok"
+    S["conv"] = r["conversationId"]
+    # Belge yalnızca destek ekibine açık: çalışan ne asistandan ne listeden ne aramadan görebilir
+    emp, _ = login("ayse@anka.com")
+    S["emp"] = emp
+    e = ask(emp, q)
+    art = c.get(f"{API}/api/kb/documents/{S['doc']}", headers=H(S["tok"])).json()["sections"][0]
+    seen = [
+        "7741" in str(e), any(a["id"] == art["articleId"] for a in c.get(f"{API}/api/kb/articles", headers=H(emp)).json()),
+        c.get(f"{API}/api/kb/articles/{art['articleId']}", headers=H(emp)).status_code != 404,
+        bool(c.get(f"{API}/api/search", headers=H(emp), params={"q": "FX-7741"}).json()["articles"]),
+    ]
+    assert not any(seen), f"destek ekibi belgesi çalışana göründü (asistan, liste, makale, arama): {seen}"
+    # Başka firma
+    m, _ = login("yonetici@mavi.com")
+    assert "7741" not in str(ask(m, q)) and c.get(f"{API}/api/kb/documents/{S['doc']}", headers=H(m)).status_code == 404, "belge başka firmaya sızdı"
+    return OK, f"{s['document_name']} > {s['section']} · çalışana ve Mavi'ye kapalı"
+
+
+@check("Asistan: sohbet geçmişi sunucuda, kişiye özel")
+def _():
+    r = ask(S["tok"], "Peki iadesi kaç gün içinde yapılır?", conversationId=S["conv"])
+    assert r["conversationId"] == S["conv"] and r.get("followup"), f"takip sorusu anlaşılmadı: {r}"
+    conv = c.get(f"{API}/api/assistant/conversations/{S['conv']}", headers=H(S["tok"])).json()
+    assert len(conv["messages"]) == 2 and conv["messages"][0]["sources"], "geçmiş eksik"
+    for m, url in (("GET", f"{API}/api/assistant/conversations/{S['conv']}"), ("DELETE", f"{API}/api/assistant/conversations/{S['conv']}")):
+        assert c.request(m, url, headers=H(S["emp"])).status_code == 404, f"başkasının sohbeti açıldı ({m})"
+    r2 = c.post(f"{API}/api/assistant/ask", headers=H(S["emp"]), json={"question": "peki ya sonra?", "conversationId": S["conv"]})
+    assert r2.status_code == 404, "başkasının sohbeti sürdürülebildi"
+    assert c.delete(f"{API}/api/assistant/conversations/{S['conv']}", headers=H(S["tok"])).status_code == 204
+    q = c.get(f"{API}/api/assistant/quality", headers=H(S["tok"])).json()
+    assert q["total"] > 0 and c.get(f"{API}/api/assistant/quality", headers=H(S["emp"])).status_code == 403
+    ok = "5" in r.get("answer", "")
+    return (OK if ok else WARN), f"takip: {r['outcome']} ({(r.get('answer') or r.get('message'))[:50]}) · p95 {q['latency']['p95Ms']} ms"
+
+
+@check("Belge: yeni sürüm ve silme indekse yansıyor")
+def _():
+    r = upload(S["tok"], DOC_V1.replace("5 iş günü", "8 iş günü"), method="PUT", path=f"/{S['doc']}")
+    assert r.status_code == 200, f"güncelleme HTTP {r.status_code}: {r.text[:150]}"
+    j = r.json()
+    assert (j["updated"], j["unchanged"], j["added"], j["removed"]) == (1, 1, 0, 0) and j["document"]["version"] == 2, str(j)
+    reindex()
+    a = ask(S["tok"], "Fikstür iadesi en geç kaç iş günü içinde yapılır?")
+    assert "8" in a.get("answer", "") and "5 iş günü" not in a.get("answer", ""), f"eski bilgi döndü: {a.get('answer', a.get('message'))}"
+    assert c.delete(f"{API}/api/kb/documents/{S['doc']}", headers=H(S["tok"])).status_code == 204
+    reindex()
+    assert "7741" not in str(ask(S["tok"], "Fikstür teslimi için hangi form imzalatılır?")), "silinen belge hâlâ kaynak"
+    return OK, "1 bölüm güncellendi, 1 değişmedi · silinince cevap da kalktı"
+
+
+@check("Anlamsal talep araması (yetki + süzgeç)")
+def _():
+    def find(tok, **b):
+        return c.post(f"{API}/api/tickets/search/semantic", headers=H(tok), json=b, timeout=60)
+
+    r = find(S["tok"], query="uzaktan bağlantı kurulamıyor VPN").json()
+    assert r["results"], "sonuç yok"
+    note = sum(1 for t in r["results"] if t["resolution"])
+    f = find(S["tok"], query="VPN bağlantı sorunu", status=["resolved"], resolvedOnly=True).json()
+    assert all(t["status"] == "resolved" and t["resolution"] for t in f["results"]), "durum süzgeci uygulanmadı"
+    mine = {t["id"] for t in c.get(f"{API}/api/tickets/mine", headers=H(S["emp"])).json()}
+    e = find(S["emp"], query="VPN bağlantı sorunu").json()
+    assert {t["id"] for t in e["results"]} <= mine, "çalışan başkasının talebini gördü"
+    assert find(S["tok"], query="x").status_code == 400 and find(S["tok"], query="'; DROP TABLE \"Tickets\"; --").status_code == 200
+    assert not find(S["tok"], query="zeytinyağlı enginar tarifi").json()["results"], "ilgisiz aramada sonuç döndü"
+    return (OK if r["mode"] == "semantic" else WARN), f"{r['mode']} · {len(r['results'])} sonuç, {note} çözüm notu · {r['tookMs']} ms"
+
+
+@check("RAG tablolarında firma ayrımı (RLS)")
+def _():
+    import psycopg
+
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
+        tables = ["rag_chunks", "rag_tickets", "rag_clusters", "rag_query_log"]
+        db.execute("SET ROLE esenn_app")
+        assert all(db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] == 0 for t in tables), "firma seçilmeden satır göründü"
+        db.execute("SELECT set_config('app.tenant_id', %s, false)", (S["me"]["tenantId"],))
+        n = [db.execute(f"SELECT count(*), count(DISTINCT tenant_id) FROM {t}").fetchone() for t in tables]
+        assert all(x[1] <= 1 for x in n) and n[0][0] > 0, f"süzgeçsiz sorgu başka firmayı gösterdi: {n}"
+        try:
+            db.execute("INSERT INTO rag_query_log (id, tenant_id, outcome) VALUES (gen_random_uuid(), gen_random_uuid(), 'x')")
+            raise AssertionError("başka firma adına satır yazılabildi")
+        except psycopg.errors.InsufficientPrivilege:
+            pass
+    return OK, f"süzgeçsiz SQL yalnızca kendi firmasını görüyor ({n[0][0]} parça)"
+
+
 # ------------------------------------------------------------------ özet
 print("-" * 78)
 fails = [r for r in results if r[0] == FAIL]

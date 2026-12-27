@@ -19,6 +19,10 @@ public abstract class ApiControllerBase : ControllerBase
     // Destek ekibi: ticket kuyruğu, olaylar, bilgi bankası yazımı (yönetim ekranları hariç)
     protected bool IsSupport => MyRole is Roles.Agent or Roles.Manager or Roles.Admin;
 
+    // Bu kullanıcının görebileceği makaleler: "yalnızca destek ekibi" işaretliler çalışana hiçbir ekranda görünmez
+    protected IQueryable<Article> VisibleArticles =>
+        IsSupport ? Db.Articles : Db.Articles.Where(a => a.AccessScope == AccessScopes.Everyone);
+
     // Kullanıcının bu projedeki üyeliği (yoksa null). Tenant filtresi zaten uygulanır.
     protected Task<ProjectMember?> MembershipAsync(Guid projectId) =>
         Db.ProjectMembers.FirstOrDefaultAsync(m => m.ProjectId == projectId && m.UserId == Me);

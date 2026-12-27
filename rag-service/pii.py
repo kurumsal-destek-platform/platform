@@ -10,9 +10,10 @@ import re
 _TC = re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)")
 _CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2} ?[A-Z0-9]{4}(?: ?\d{4}){2,7}(?: ?\d{1,3})?\b", re.IGNORECASE)
+# Cümle sonundaki nokta/soru işareti simge sayılmaz ("şifresi gerekmez."), süre ve uzunluk da şifre değildir ("şifre 180 günde bir")
 _PWD = re.compile(
     r"(?P<k>\b(?:şifre(?:si|m|miz)?|parola(?:sı|m)?|password|passwd|pwd|pin(?: kodu?)?)\b)"
-    r"\s*(?:[:=]\s*|(?:de|da|ise|şu|is)?\s+(?=\S*[\d!@#$%^&*.?_+-]))(?P<v>[^\s,;]{3,64})",
+    r"\s*(?:[:=]\s*|(?:de|da|ise|şu|is)?\s+(?!(?:e-posta|wi-fi)[^\W\d_]*[.?]?(?:\s|$)|\d{3}\s+(?:gün|hafta|ay|yıl|saat|dakika|saniye|karakter|hane|kez|kere|defa))(?=\S*(?:[\d!@#$%^&*_+]|[.?-]\w)))(?P<v>[^\s,;]{3,64})",
     re.IGNORECASE,
 )
 

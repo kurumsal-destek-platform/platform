@@ -60,7 +60,7 @@ def vectors(items: list[recurring.Item]):
 def clustering() -> dict:
     items, truth = calibrate.load()
     mode, vecs, threshold = vectors(items)
-    s = calibrate.pair_scores(recurring.agglomerate(vecs, threshold), truth)
+    s = calibrate.pair_scores(recurring.agglomerate(vecs, threshold, recurring.pair_similarity(vecs, items)), truth)
     return {
         "yontem": mode, "esik": threshold, "talep": len(items), "gercek_kume": len({t for t in truth if t}), "bulunan": s["clusters"],
         "kesinlik": round(s["precision"], 3), "duyarlilik": round(s["recall"], 3), "f1": round(s["f1"], 3),

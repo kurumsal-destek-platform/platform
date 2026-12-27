@@ -449,7 +449,56 @@ public class AssistantQuery : ITenantEntity
     public string Question { get; set; } = "";
     public bool Answered { get; set; }
     public Guid? DraftArticleId { get; set; }  // bu soru için taslak yazıldıysa radar tekrar göstermesin
+    // Sohbet geçmişi ve kalite ölçümü. Outcome: AssistantOutcome; Sources: cevabın dayandığı kaynakların kısa JSON listesi
+    public Guid? ConversationId { get; set; }
+    public string? Answer { get; set; }
+    public string? Outcome { get; set; }
+    public string? Sources { get; set; }
+    public int? LatencyMs { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public static class AssistantOutcome
+{
+    public const string Answered = "answered";          // kaynağa dayalı cevap verildi
+    public const string Insufficient = "insufficient";  // ilgili belge var ama cevabı içermiyor
+    public const string NoSource = "no_source";         // konuyla ilgili kaynak yok
+    public const string Conflict = "conflict";          // kaynaklar farklı bilgi veriyor
+    public const string Blocked = "blocked";            // talimat enjeksiyonu / başka firmanın verisi
+    public const string Error = "error";                // arama servisi çalışmıyor
+}
+
+// Kim görebilir: herkes ya da yalnızca destek ekibi
+public static class AccessScopes
+{
+    public const string Everyone = "everyone", Support = "support";
+    public static readonly string[] All = { Everyone, Support };
+}
+
+// Bilgi bankasına yüklenen belge. Metni bölümler hâlinde Articles'ta durur (Article.DocumentId); dosyanın kendisi saklanmaz.
+public class KbDocument : ITenantEntity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public string FileName { get; set; } = "";
+    public string ContentHash { get; set; } = "";   // SHA-256: aynı dosya ikinci kez yüklenmesin
+    public long Size { get; set; }
+    public int? Pages { get; set; }
+    public int SectionCount { get; set; }
+    public string Status { get; set; } = KbDocumentStatus.Ready;
+    public string? Error { get; set; }              // okunamadıysa nedeni (kullanıcıya gösterilebilir)
+    public string Category { get; set; } = "Diğer";
+    public string AccessScope { get; set; } = AccessScopes.Everyone;
+    public bool Published { get; set; }
+    public int Version { get; set; } = 1;
+    public Guid? CreatedBy { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public static class KbDocumentStatus
+{
+    public const string Ready = "ready", Failed = "failed";
 }
 
 public class Article : ITenantEntity
@@ -472,6 +521,12 @@ public class Article : ITenantEntity
     public bool Archived { get; set; }
     public DateTime? ArchivedAt { get; set; }
     public Guid? ArchivedBy { get; set; }
+    public string AccessScope { get; set; } = AccessScopes.Everyone;
+    // Yüklenen belgeden geldiyse: hangi belgenin hangi bölümü, hangi sayfada başlıyor
+    public Guid? DocumentId { get; set; }
+    public string? DocumentName { get; set; }
+    public string? SectionTitle { get; set; }
+    public int? PageNumber { get; set; }
 }
 
 // Makalenin eski sürümleri: her düzenlemeden önce önceki hal saklanır, istenirse geri yüklenir

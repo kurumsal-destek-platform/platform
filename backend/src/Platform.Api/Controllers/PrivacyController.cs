@@ -31,7 +31,7 @@ public class PrivacyController : ApiControllerBase
             profile = new { u.FullName, u.Email, u.Role, u.CreatedAt, u.LastLoginAt },
             tickets = tickets.Select(t => new { t.Title, t.Description, t.Category, t.Priority, t.Status, t.CreatedAt, t.ResolvedAt, t.CsatRating, t.CsatComment }),
             messages = messages.Select(m => new { m.TicketId, m.Body, m.CreatedAt }),
-            assistantQuestions = questions.Select(q => new { q.Question, q.CreatedAt }),
+            assistantQuestions = questions.Select(q => new { q.Question, q.Answer, q.CreatedAt }),
         }, "verilerim");
     }
 
@@ -51,6 +51,7 @@ public class PrivacyController : ApiControllerBase
             ticketMessages = await Db.TicketMessages.ToListAsync(),
             incidents = await Db.Incidents.ToListAsync(),
             articles = await Db.Articles.ToListAsync(),
+            documents = await Db.KbDocuments.ToListAsync(),
             projects = await Db.Projects.ToListAsync(),
             sprints = await Db.Sprints.ToListAsync(),
             workItems = await Db.WorkItems.ToListAsync(),
@@ -143,7 +144,7 @@ public class PrivacyController : ApiControllerBase
         Fix(await Db.Comments.ToListAsync(), (c => c.Body, (c, v) => c.Body = v));
         Fix(await Db.Articles.ToListAsync(), (a => a.Title, (a, v) => a.Title = v), (a => a.Body, (a, v) => a.Body = v));
         Fix(await Db.ArticleRevisions.ToListAsync(), (a => a.Title, (a, v) => a.Title = v), (a => a.Body, (a, v) => a.Body = v));
-        Fix(await Db.AssistantQueries.ToListAsync(), (q => q.Question, (q, v) => q.Question = v));
+        Fix(await Db.AssistantQueries.ToListAsync(), (q => q.Question, (q, v) => q.Question = v), (q => q.Answer, (q, v) => q.Answer = v));
         if (!dryRun && s.Total > 0)
         {
             var name = await Db.Users.Where(u => u.Id == Me).Select(u => u.FullName).FirstAsync();
@@ -182,7 +183,7 @@ public class PrivacyController : ApiControllerBase
         Db.AuthTokens.RemoveRange(await Db.AuthTokens.Where(t => t.UserId == id).ToListAsync());
         Db.Notifications.RemoveRange(await Db.Notifications.Where(n => n.UserId == id).ToListAsync());
         Db.SavedFilters.RemoveRange(await Db.SavedFilters.Where(f => f.OwnerId == id && !f.Shared).ToListAsync());
-        foreach (var q in await Db.AssistantQueries.Where(q => q.UserId == id).ToListAsync()) q.UserId = Guid.Empty;
+        foreach (var q in await Db.AssistantQueries.Where(q => q.UserId == id).ToListAsync()) { q.UserId = Guid.Empty; q.ConversationId = null; q.Answer = null; }
         foreach (var a in await Db.AuditLogs.Where(a => a.UserId == id).ToListAsync()) { a.UserName = label; a.Ip = null; }
         foreach (var t in await Db.Tickets.Where(t => t.ReporterId == id && t.CsatComment != null).ToListAsync()) t.CsatComment = null;
 

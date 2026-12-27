@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,12 +13,9 @@ public record ImportRequest(ImportSection[] Sections, bool Publish, string? Sour
 [Route("api/kb/import")]
 public class KbImportController : ApiControllerBase
 {
-    private readonly IHttpClientFactory _http;
-    private readonly IConfiguration _cfg;
+    private readonly DocumentReader _reader;
     private readonly RagClient _rag;
-    public KbImportController(AppDbContext db, IHttpClientFactory http, IConfiguration cfg, RagClient rag) : base(db) { _http = http; _cfg = cfg; _rag = rag; }
-
-    private static readonly string[] Exts = { ".pdf", ".docx", ".txt", ".md", ".markdown", ".html", ".htm" };
+    public KbImportController(AppDbContext db, DocumentReader reader, RagClient rag) : base(db) { _reader = reader; _rag = rag; }
 
     // 1) Önizleme: dosyayı bölümlere ayır, her bölüme kategori öner, benzer makale varsa uyar. Henüz HİÇBİR ŞEY kaydedilmez.
     [HttpPost("preview")]
@@ -28,29 +24,11 @@ public class KbImportController : ApiControllerBase
     {
         if (!IsManagerOrAdmin) return Forbidden("Doküman içe aktarmak için yönetici olmalısınız.");
         if (file is null || file.Length == 0) return BadRequest(new { message = "Dosya yok." });
-        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-        if (!Exts.Contains(ext)) return BadRequest(new { message = "PDF, Word (.docx), TXT, Markdown veya HTML yükleyin." });
-        var url = _cfg["Rag:Url"];
-        if (string.IsNullOrWhiteSpace(url)) return StatusCode(503, new { message = "Doküman okuma servisi (RAG) kapalı." });
-
-        JsonElement doc;
-        try
-        {
-            using var content = new MultipartFormDataContent();
-            var part = new StreamContent(file.OpenReadStream());
-            part.Headers.ContentType = new MediaTypeHeaderValue(string.IsNullOrEmpty(file.ContentType) ? "application/octet-stream" : file.ContentType);
-            content.Add(part, "file", file.FileName);
-            var c = _http.CreateClient(); c.Timeout = TimeSpan.FromSeconds(90);
-            var resp = await c.PostAsync($"{url.TrimEnd('/')}/extract", content, ct);
-            if ((int)resp.StatusCode == 422)
-            {
-                var err = await resp.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
-                return BadRequest(new { message = err.TryGetProperty("detail", out var d) ? d.GetString() : "Dosya okunamadı." });
-            }
-            if (!resp.IsSuccessStatusCode) return StatusCode(503, new { message = "Doküman okunamadı." });
-            doc = await resp.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
-        }
-        catch (Exception) { return StatusCode(503, new { message = "Doküman okuma servisine ulaşılamadı." }); }
+        if (DocumentRules.Validate(file.FileName, file.Length) is string bad) return BadRequest(new { message = bad });
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms, ct);
+        var read = await _reader.ReadAsync(ms.ToArray(), DocumentRules.SafeName(file.FileName), ct);
+        if (read.Document is not JsonElement doc) return StatusCode(read.Status == 422 ? 400 : 503, new { message = read.Error });
 
         // Kategori önerisi ve tekrar kontrolü: mevcut makalelere en çok benzeyen
         var articles = await Db.Articles.ToListAsync(ct);
