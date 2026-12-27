@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildHistory, describeRule, feedbackArticleId, filenameFromDisposition, highlightParts, readTicketFilters, transcript, writeTicketFilters, type ChatMsg,
+  buildHistory, describeRule, feedbackArticleId, filenameFromDisposition, fromTickets, highlightParts, readTicketFilters, transcript, writeTicketFilters, type ChatMsg,
 } from "../helpers";
 
 describe("İndirilen dosyanın adı", () => {
@@ -20,6 +20,16 @@ describe("Asistan geri bildirimi", () => {
   it("çözülmüş talep makale sanılmaz; kaynak yoksa boş", () => {
     expect(feedbackArticleId([{ source_id: "t1", title: "VPN", source_type: "ticket", ticket_id: "t1" }])).toBeNull();
     expect(feedbackArticleId(undefined)).toBeNull();
+  });
+});
+
+describe("Çözülmüş talepten gelen cevap", () => {
+  const ticket = { source_id: "t1", title: "VPN", source_type: "ticket" as const };
+  it("yalnızca bütün kaynaklar talepse belirtilir", () => {
+    expect(fromTickets([ticket])).toBe(true);
+    expect(fromTickets([ticket, { source_id: "a1", title: "VPN" }])).toBe(false);
+    expect(fromTickets([])).toBe(false);
+    expect(fromTickets(undefined)).toBe(false);
   });
 });
 

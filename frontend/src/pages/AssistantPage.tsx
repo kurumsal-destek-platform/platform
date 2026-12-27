@@ -9,7 +9,7 @@ import TicketIcon from "@mui/icons-material/ConfirmationNumberOutlined";
 import { celebrate } from "../delight";
 import { api, errorMessage, type AskResponse, type AskSource } from "../api";
 import { useAuth } from "../auth";
-import { buildHistory, feedbackArticleId, transcript, type ChatMsg } from "../helpers";
+import { buildHistory, feedbackArticleId, fromTickets, transcript, type ChatMsg } from "../helpers";
 import SourceDialog from "../components/SourceDialog";
 import { PageHeader } from "../components/ui";
 
@@ -105,6 +105,9 @@ export default function AssistantPage() {
                 bgcolor: m.role === "user" ? "primary.dark" : "action.hover",
                 color: m.role === "user" ? "primary.contrastText" : "text.primary",
               }}>
+                {m.res?.answered && fromTickets(m.res.sources) && (
+                  <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.5 }}>Benzer bir talepte şöyle çözülmüş:</Typography>
+                )}
                 <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>{m.text}</Typography>
 
                 {m.res?.answered && m.res.sources && m.res.sources.length > 0 && (

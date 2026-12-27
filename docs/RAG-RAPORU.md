@@ -105,7 +105,7 @@ Migration dolu bir test veritabanında uygulandı, geri alındı ve yeniden uygu
 1. **Ön denetim.** Talimat enjeksiyonu ve başka firma verisi isteyen sorular aramaya girmeden reddedilir.
 2. **Sohbet bağlamı.** Takip sorusu tek başına anlaşılır soruya çevrilir. Yeniden yazılan soru ile önceki sorunun konusunu taşıyan asıl hâli birlikte aranır; model yanlış çevirirse özgün soru kaybolmaz.
 3. **Sorgu hazırlığı.** Bilgi bankasının kendi kelimelerine göre yazım düzeltme ve Türkçe karakter eşleme, eş anlamlı genişletme. "… ve …" ile bağlanan iki konu ayrıca ayrı ayrı aranır.
-4. **Arama.** Her sorgu biçimi için pgvector kosinüs benzerliği ve bellekte BM25. Firma ve erişim kapsamı koşulu iki aramada da sıralamadan önce uygulanır.
+4. **Arama.** Her sorgu biçimi için pgvector kosinüs benzerliği ve bellekte BM25. Anlam aramasında soru hem yazıldığı gibi hem küçük harfle aranır, yüksek benzerlik geçerlidir: `bge-m3`, "Şifremi unuttum" yazımını şifre makalesine 0,37, "şifremi unuttum" yazımını 0,65 yakın buluyordu. Firma ve erişim kapsamı koşulu iki aramada da sıralamadan önce uygulanır.
 5. **Birleştirme ve yeniden sıralama.** Bölüm 10.
 6. **Karar.** En iyi aday güven eşiğinin (0,50) altındaysa `no_source`. Sorudaki hata kodu hiçbir kaynakta geçmiyorsa `insufficient`.
 7. **Cevap.** Dil modeli yalnızca seçilen parçalarla yazar, ardından bölüm 11'deki denetim çalışır.
@@ -200,7 +200,7 @@ Mevcut 50 talepli etiketli sette iki yöntem de F1 1,00 verdi; yani değişiklik
 | Kontrol | Sonuç (25 Aralık 2026) |
 |---|---|
 | .NET birim testleri | 334 / 334 geçti |
-| RAG birim testleri | 170 / 170 geçti |
+| RAG birim testleri | 171 / 171 geçti |
 | Uçtan uca kontrol (`smoke_test.py`, ayrı kurulum) | 70 başarılı, 2 uyarı, 0 hata |
 | Migration | Boş ve dolu veritabanında uygulandı; dolu olanda geri alınıp yeniden uygulandı |
 | RAG servisi kapalıyken | Bilinen konuda bilgi bankası metni (`mode: fallback`), bilinmeyen konuda `outcome: error`; talep araması kelime benzerliğine düştü |
@@ -276,6 +276,7 @@ Soru türüne göre (yeni sürüm, 3 tekrar):
 
 ## 17. Bilinen eksiklikler
 
+- Büyük/küçük harf düzeltmesi (bölüm 8, madde 4) bölüm 16'daki tablolardan sonra yapıldı. Aynı 100 soruda (2 tekrar) doğru cevap 0,865, "bilmiyorum" isabeti 0,929, sızıntı 0; demo setinde doğru makale 37/40. Düzeltme yalnızca asistanda ve makale aramasındadır; benzer talep uyarısı ve anlamsal talep araması aynı modeli tek yazımla kullanmaya devam eder.
 - **Birden çok konulu sorular** yaklaşık iki kat uzun sürer (ortalama 1,7 sn). Cevap kısa bir bilgiyi iki kez verebilir. Bazı sorularda bir yarı hâlâ eksik kalıyor ("Kağıt sıkıştı ve yazdırma kuyruğu da takıldı").
 - **Farklı kelimelerle anlatılan sorunlarda** ("Evden şirket sistemlerine giremiyorum") yanlış makale öne çıkabiliyor; ağır yazım hatalı kısa sorularda ("hesabm kitlendi") cevap bulunamayabiliyor.
 - **Dayanak denetimi doğruluk denetimi değildir.** Cümle kaynakta geçiyor olabilir ama soruya cevap olmayabilir (masraf formu örneği).

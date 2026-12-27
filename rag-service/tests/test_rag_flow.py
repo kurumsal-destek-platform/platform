@@ -211,3 +211,17 @@ def test_yarisi_cevapsiz_soru_butunuyle_reddedilmez(rag2, monkeypatch):
     monkeypatch.setattr(main, "chat", lambda system, user, **k: '{"satirlar": []}' if k.get("schema") else toner if user.endswith("Soru: toner deposu nerede") else main.NO_INFO)
     r = rag2.ask(whole)
     assert r["outcome"] == "answered" and r["answer"] == toner
+
+
+def test_buyuk_harfle_baslayan_soru_kucuk_yazimiyla_da_aranir(rag2, monkeypatch):
+    """Anlam modeli "Şifremi unuttum" yazımını makaleye uzak, "şifremi unuttum" yazımını yakın buluyordu."""
+    asked = []
+
+    def scores(tid, q, limit=20, scope="support"):
+        asked.append(q)
+        return {"d1:0": 0.8 if q == "şifremi unuttum" else 0.3}
+
+    monkeypatch.setattr(main, "vector_scores", scores)
+    hits = main.search(ANKA, "Şifremi unuttum", tickets=False)["hits"]
+    assert {"Şifremi unuttum", "şifremi unuttum"} <= set(asked)
+    assert hits[0]["vec"] == 0.8 and hits[0]["confident"]

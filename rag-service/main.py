@@ -471,6 +471,12 @@ def embed_queries(tenant_id: str, queries: list[str]) -> list[str]:
     return [got[q] for q in queries]
 
 
+def spellings(query: str) -> list[str]:
+    """Anlam modeli büyük harfli Türkçe yazımı bazen bambaşka yorumluyor: "Şifremi unuttum" ile şifre makalesinin benzerliği
+    0,37, "şifremi unuttum" ile 0,65. Küçük harf de her zaman daha iyi değil; ikisi de aranır, yüksek olan geçerlidir."""
+    return list(dict.fromkeys([query, tr_lower(query)]))
+
+
 def vector_scores(
     tenant_id: str, query: str, limit: int = 20, scope: str = SUPPORT
 ) -> dict[str, float] | None:
@@ -588,17 +594,19 @@ def search(
     vec_lists, part_best = [], []
     with timer.stage("embedding"):
         try:
-            embed_queries(tenant_id, [*queries, *parts])  # hepsi tek model çağrısında; aşağıda önbellekten okunur
+            embed_queries(tenant_id, list(dict.fromkeys(s for q in [*queries, *parts] for s in spellings(q))))  # hepsi tek model çağrısında; aşağıda önbellekten okunur
         except (httpx.HTTPError, KeyError):
             vec = None
     if vec is not None:
         with timer.stage("vector"):
             for q in [*queries, *parts]:
-                r = vector_scores(tenant_id, q, 20, scope)
-                if r is None:
+                found = [vector_scores(tenant_id, s, 20, scope) for s in spellings(q)]
+                if any(f is None for f in found):
                     vec = None
                     break
-                r = {cid: v for cid, v in r.items() if cid in visible}
+                r: dict[str, float] = {}
+                for cid, v in ((cid, v) for f in found for cid, v in f.items() if cid in visible):
+                    r[cid] = max(r.get(cid, 0.0), v)
                 vec_lists.append(sorted(r, key=lambda x: -r[x]))
                 if q in parts and r:
                     part_best.append(vec_lists[-1][0])
@@ -618,7 +626,7 @@ def search(
         candidates = []
         top = sorted(fused, key=lambda x: -fused[x])[:30]
         if vec:
-            vec |= fill_vectors(tenant_id, [*queries, *parts], [cid for cid in top if cid not in vec])
+            vec |= fill_vectors(tenant_id, [s for q in [*queries, *parts] for s in spellings(q)], [cid for cid in top if cid not in vec])
         for cid in top:
             m = visible[cid]
             candidates.append(
