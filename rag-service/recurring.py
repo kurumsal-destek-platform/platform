@@ -31,6 +31,7 @@ class Item:
     resolved: datetime | None = None
     note: str | None = None
     linked: bool = False  # zaten bir Olay'a ya da Problem'e bağlı
+    category: str | None = None
 
     @property
     def text(self) -> str:
@@ -51,14 +52,46 @@ def keyword_vectors(texts: list[str]) -> np.ndarray:
     return m / np.where(norm == 0, 1, norm)
 
 
-def agglomerate(vecs: np.ndarray, threshold: float) -> list[list[int]]:
+_CODES = re.compile(
+    r"\b(0x[0-9a-f]{4,8})\b|\b([a-zçğıöşü]{2,6}-\d{3,5})\b|\bhata(?:sı)?(?:\s+kodu)?\s*[:#]?\s*(\d{3,5})\b|\b(\d{3,5})\s+(?:nolu\s+|numaralı\s+)?(?:hata|kodu)",
+    re.IGNORECASE,
+)
+CODE_PENALTY, CATEGORY_PENALTY = 0.20, 0.03
+
+
+def error_codes(text: str) -> set[str]:
+    """Metindeki hata kodları: 0x8004010F, ERP-3307, "hata 809", "809 hatası"."""
+    return {tr_lower(next(g for g in m.groups() if g)) for m in _CODES.finditer(text)}
+
+
+def pair_similarity(vecs: np.ndarray, items: list[Item]) -> np.ndarray:
+    """Anlam benzerliği + işaretler. "VPN hata 809" ile "VPN hata 691" cümle olarak neredeyse aynıdır ama ayrı sorundur:
+    iki talep de kod yazmış ve ortak kod yoksa benzerlik düşürülür. Kategori farkı yalnızca hafif bir işarettir
+    (çalışanlar kategoriyi sık yanlış seçiyor)."""
+    sim = vecs @ vecs.T
+    kods = [error_codes(i.text) for i in items]
+    coded = [i for i, k in enumerate(kods) if k]
+    for x, a in enumerate(coded):
+        for b in coded[x + 1 :]:
+            if not kods[a] & kods[b]:
+                sim[a, b] -= CODE_PENALTY
+                sim[b, a] -= CODE_PENALTY
+    cats = np.array([(i.category if i.category not in (None, "", "Diğer") else "") for i in items])
+    if len(cats):
+        differ = (cats[:, None] != cats[None, :]) & (cats[:, None] != "") & (cats[None, :] != "")
+        sim = sim - CATEGORY_PENALTY * differ
+    return sim
+
+
+def agglomerate(vecs: np.ndarray, threshold: float, sim: np.ndarray | None = None) -> list[list[int]]:
     """Ortalama bağlantılı kümeleme (en yakın komşu zinciri, O(n²)). Kümelerin ortalama benzerliği eşiğin
-    altına inecekse birleştirme yapılmaz. Dönen: indeks listeleri, büyükten küçüğe."""
+    altına inecekse birleştirme yapılmaz. sim verilirse vektör çarpımı yerine o kullanılır (pair_similarity).
+    Dönen: indeks listeleri, büyükten küçüğe."""
     n = len(vecs)
     if n == 0:
         return []
     cut = 1.0 - threshold
-    d = 1.0 - (vecs @ vecs.T).astype(np.float32)
+    d = 1.0 - (vecs @ vecs.T if sim is None else sim).astype(np.float32)
     np.fill_diagonal(d, np.inf)
     members: dict[int, list[int]] = {i: [i] for i in range(n)}
     active = set(range(n))
@@ -198,12 +231,57 @@ def common_notes(items: list[Item], limit: int = 3) -> list[dict]:
     return sorted(groups, key=lambda g: -g["count"])[:limit]
 
 
+def weekly_counts(dates: list[datetime], now: datetime, weeks: int = 8) -> list[int]:
+    """Son `weeks` haftanın talep sayıları, eskiden yeniye; son eleman son 7 gündür."""
+    out = [0] * weeks
+    for x in dates:
+        n = int((now - x).total_seconds() // (7 * 86400))
+        if 0 <= n < weeks:
+            out[weeks - 1 - n] += 1
+    return out
+
+
+def spike(series: list[int]) -> float | None:
+    """Son hafta, önceki haftaların ortalamasının en az iki katıysa ve en az 3 talepse artış katsayısı; yoksa None.
+    Sorunun ilk görüldüğü haftadan öncesi ortalamaya katılmaz. Tek haftalık yeni sorunda karşılaştırma yapılmaz."""
+    past = series[:-1]
+    while past and past[0] == 0:
+        past = past[1:]
+    if not past or series[-1] < 3:
+        return None
+    ratio = series[-1] / max(sum(past) / len(past), 0.5)
+    return round(ratio, 1) if ratio >= 2 else None
+
+
+def evidence(items: list[Item]) -> dict:
+    """Bu taleplerin neden aynı sorun sayıldığı: ortak hata kodları, kelimeler, kategori dağılımı."""
+    kods = Counter(c for i in items for c in error_codes(i.text))
+    forms: dict[str, Counter] = {}
+    seen: Counter = Counter()
+    for i in items:
+        stems = set()
+        for w in re.findall(r"[^\W\d_]{3,}", clean_title(i.title)):
+            low = tr_lower(w)
+            if low not in STOP:
+                forms.setdefault(low[:5], Counter())[low] += 1
+                stems.add(low[:5])
+        seen.update(stems)
+    return {
+        "error_codes": [{"code": c.upper().replace("0X", "0x"), "count": n} for c, n in kods.most_common(5)],
+        "common_terms": [forms[s].most_common(1)[0][0] for s, n in seen.most_common(5) if n * 2 >= len(items)],
+        "categories": [{"category": c, "count": n} for c, n in Counter(i.category for i in items if i.category).most_common(3)],
+        "resolved": sum(1 for i in items if i.resolved),
+        "with_note": sum(1 for i in items if (i.note or "").strip()),
+    }
+
+
 def describe(items: list[Item], now: datetime) -> dict:
     dates = [i.created for i in items if i.created]
     hours = [(i.resolved - i.created).total_seconds() / 3600 for i in items if i.resolved and i.created]
     week = now - timedelta(days=7)
     this_week = sum(x >= week for x in dates)
     last_week = sum(week - timedelta(days=7) <= x < week for x in dates)
+    series = weekly_counts(dates, now)
     return {
         "count": len(items),
         "people": len({i.reporter for i in items}),
@@ -215,6 +293,9 @@ def describe(items: list[Item], now: datetime) -> dict:
         "trend": "up" if this_week > last_week else "down" if this_week < last_week else "flat",
         "avg_resolution_hours": round(sum(hours) / len(hours), 1) if hours else None,
         "common_steps": common_notes(items),
+        "weekly": series,
+        "spike": spike(series),
+        "evidence": evidence(items),
     }
 
 

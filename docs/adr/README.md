@@ -14,3 +14,4 @@ Her önemli tasarım kararı kısa bir belgeyle kayda geçer: **bağlam** (neden
 | [0008](0008-tek-veritabani-pgvector.md) | İş verisi ve vektörler için tek veritabanı (PostgreSQL + pgvector) | Kabul |
 | [0009](0009-sla-tahmini-lojistik-regresyon.md) | SLA tahmini için açıklanabilir model: lojistik regresyon | Kabul |
 | [0010](0010-test-stratejisi.md) | Katmanlı test stratejisi | Kabul |
+| [0011](0011-cevap-denetimi.md) | Asistan cevabını cümle düzeyinde kaynakla denetlemek | Kabul |

@@ -61,6 +61,7 @@ builder.Services.ConfigureHttpClientDefaults(b => b.AddHttpMessageHandler<Intern
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<LocalLlm>();
 builder.Services.AddScoped<RagClient>();
+builder.Services.AddScoped<DocumentReader>();
 builder.Services.AddSignalR();
 builder.Services.AddHostedService<SlaMonitor>();
 builder.Services.AddScoped<MailProcessor>();

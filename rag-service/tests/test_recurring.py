@@ -109,3 +109,27 @@ def test_oneri_kaynaksiz_ya_da_dayanaksizsa_atilir():
     assert rc.check_suggestion({**good, "workaround": "Sunucu adresi 10.0.0.99 olarak düzeltildi."}, SRC) is None
     # kök neden uydurmaysa sadece o boş kalır
     assert rc.check_suggestion({**good, "root_cause": "Fiber hat kazı yüzünden koptu."}, SRC)["root_cause"] is None
+
+
+def test_ayni_cumle_farkli_hata_kodu_ayri_sorundur():
+    import numpy as np
+
+    import recurring
+
+    items = [recurring.Item(str(i), f"VPN hata {k}", category="Ağ") for i, k in enumerate(["809", "809", "691", "691"])]
+    vecs = np.ones((4, 4), dtype=np.float32) / 2  # anlamca birebir aynı
+    assert len(recurring.agglomerate(vecs, 0.9)) == 1
+    assert sorted(recurring.agglomerate(vecs, 0.9, recurring.pair_similarity(vecs, items))) == [[0, 1], [2, 3]]
+
+
+def test_haftalik_artis_ve_kanit():
+    from datetime import UTC, datetime, timedelta
+
+    import recurring
+
+    now = datetime(2026, 12, 25, tzinfo=UTC)
+    items = [recurring.Item(str(i), "VPN hata 809", created=now - timedelta(days=d), category="Ağ") for i, d in enumerate([1, 2, 3, 4, 10, 17])]
+    d = recurring.describe(items, now)
+    assert d["weekly"][-3:] == [1, 1, 4] and d["spike"] == 4.0
+    assert d["evidence"]["error_codes"] == [{"code": "809", "count": 6}] and "vpn" in d["evidence"]["common_terms"]
+    assert recurring.spike([0, 0, 0, 9]) is None  # yeni sorun: karşılaştıracak geçmiş yok

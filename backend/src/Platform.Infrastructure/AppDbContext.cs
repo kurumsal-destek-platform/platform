@@ -24,6 +24,7 @@ public partial class AppDbContext : DbContext
     public DbSet<Comment> Comments => Set<Comment>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<Article> Articles => Set<Article>();
+    public DbSet<KbDocument> KbDocuments => Set<KbDocument>();
     public DbSet<KbFeedback> KbFeedbacks => Set<KbFeedback>();
     public DbSet<Sprint> Sprints => Set<Sprint>();
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
@@ -65,6 +66,11 @@ public partial class AppDbContext : DbContext
         b.Entity<SlaModel>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<SlaModel>().HasIndex(x => new { x.TenantId, x.TrainedAt });
         b.Entity<Article>().HasQueryFilter(e => e.TenantId == CurrentTenantId && !e.Archived);   // arşivdekiler sadece arşiv ekranında (IgnoreQueryFilters)
+        b.Entity<Article>().HasIndex(x => x.DocumentId);
+        b.Entity<KbDocument>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        // Aynı dosya aynı firmada iki kez işlenemez; aynı anda iki yükleme gelse bile veritabanı ikincisini reddeder
+        b.Entity<KbDocument>().HasIndex(x => new { x.TenantId, x.ContentHash }).IsUnique().HasFilter("\"Status\" = 'ready'");
+        b.Entity<KbDocument>().Property(x => x.ContentHash).HasMaxLength(64);
         b.Entity<KbFeedback>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<Sprint>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<ActivityLog>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
@@ -74,6 +80,7 @@ public partial class AppDbContext : DbContext
         b.Entity<Attachment>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<Incident>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<AssistantQuery>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<AssistantQuery>().HasIndex(x => new { x.UserId, x.ConversationId });
         b.Entity<SlaPolicy>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<TicketMessage>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<TicketMessage>().HasIndex(x => x.TicketId);

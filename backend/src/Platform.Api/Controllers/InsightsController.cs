@@ -98,7 +98,8 @@ public class InsightsController : ApiControllerBase
         var sourceTickets = articles.Where(a => a.SourceTicketId != null).Select(a => a.SourceTicketId!.Value).ToHashSet();
         var draftTitles = articles.Where(a => !a.Published).Select(a => TextSim.Vec(a.Title, a.Body)).ToList();
 
-        var questions = await Db.AssistantQueries.Where(q => !q.Answered && q.DraftArticleId == null && q.CreatedAt >= since).ToListAsync(ct);
+        var questions = await Db.AssistantQueries.Where(q => !q.Answered && q.DraftArticleId == null && q.CreatedAt >= since
+            && (q.Outcome == null || (q.Outcome != AssistantOutcome.Error && q.Outcome != AssistantOutcome.Blocked))).ToListAsync(ct);
         var tickets = await Db.Tickets.Where(t => t.CreatedAt >= since && t.IncidentId == null && !sourceTickets.Contains(t.Id)).ToListAsync(ct);
 
         // Ticket bilgi bankasında karşılanıyor mu? Önce anlamsal (RAG), olmazsa kelime yöntemi

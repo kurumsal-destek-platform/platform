@@ -120,12 +120,12 @@ public class TicketMessagesController : ApiControllerBase
         if (rag is not null)
         {
             var ids = rag.Where(r => r.Confident).Select(r => r.ArticleId).Distinct().Take(2).ToList();
-            var found = await Db.Articles.Where(a => ids.Contains(a.Id) && a.Published).ToListAsync(ct);
+            var found = await Db.Articles.Where(a => ids.Contains(a.Id) && a.Published && a.AccessScope == AccessScopes.Everyone).ToListAsync(ct);
             articles = ids.Select(id => found.FirstOrDefault(a => a.Id == id)).Where(a => a != null).Select(a => a!).ToList();
         }
         if (articles.Count == 0)
         {
-            var all = await Db.Articles.Where(a => a.Published).ToListAsync(ct);
+            var all = await Db.Articles.Where(a => a.Published && a.AccessScope == AccessScopes.Everyone).ToListAsync(ct);
             articles = KbSearch.Rank(all, query, 2).Where(x => x.Score >= 2).Select(x => x.Article).ToList();
         }
 
