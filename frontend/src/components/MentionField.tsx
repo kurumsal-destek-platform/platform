@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Avatar, Box, ListItemButton, Paper, Popper, Stack, TextField, Typography, type TextFieldProps } from "@mui/material";
 import { api, ROLE_LABEL, type DirectoryUser } from "../api";
 import { avatarColor } from "../theme";
-import { initials } from "./Layout";
+import { initials } from "../people";
 
 const TR = "tr-TR";
 

@@ -95,7 +95,8 @@ def login(email: str) -> tuple[str, dict]:
         f"{email} giriş yapamadı (HTTP {r.status_code}: {r.text[:120]})"
     )
     j = r.json()
-    return j["token"], j["user"]
+    # AUTH_BODY_TOKEN=false iken token gövdede dönmez, httpOnly çerezden okunur
+    return j.get("token") or r.cookies["esenn_at"], j["user"]
 
 
 def H(tok: str) -> dict:
@@ -695,7 +696,9 @@ def _():
         bad = auth_post("/api/auth/login/mfa", {"mfaToken": j["mfaToken"], "code": "000000"})
         assert bad.status_code == 401, f"yanlış kod kabul edildi (HTTP {bad.status_code})"
         ok = auth_post("/api/auth/login/mfa", {"mfaToken": j["mfaToken"], "recoveryCode": codes[0]})
-        assert ok.status_code == 200 and ok.json().get("token"), f"kurtarma kodu HTTP {ok.status_code}"
+        assert ok.status_code == 200 and (
+            ok.json().get("token") or ok.cookies.get("esenn_at")
+        ), f"kurtarma kodu HTTP {ok.status_code}"
         left = ok.json().get("recoveryCodesLeft")
         again = auth_post("/api/auth/login", {"email": "pinar@anka.com", "password": PASSWORD}).json()
         reuse = auth_post("/api/auth/login/mfa", {"mfaToken": again["mfaToken"], "recoveryCode": codes[0]})

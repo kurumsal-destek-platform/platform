@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Menu, MenuItem,
-  Autocomplete, Select, Snackbar, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+  Alert, Box, Button, Card, Chip, InputAdornment, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Menu, MenuItem,
+  Autocomplete, Select, Snackbar, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography, type AutocompleteRenderInputParams,
 } from "@mui/material";
 import MoreIcon from "@mui/icons-material/MoreHoriz";
 import PersonAddIcon from "@mui/icons-material/PersonAddOutlined";
 import { useAuth } from "../auth";
 import { api, errorMessage, timeAgo, type UserLite } from "../api";
+import SearchIcon from "@mui/icons-material/Search";
+import { visuallyHidden } from "@mui/utils";
 import { Person } from "../components/common";
+import { EmptyState, ErrorState, ListSkeleton, PageHeader } from "../components/ui";
+
+const withLabel = (p: AutocompleteRenderInputParams, label: string) => ({ ...p.slotProps, htmlInput: { ...p.slotProps.htmlInput, "aria-label": label } });
 
 const ROLES = [
   { key: "Employee", label: "Çalışan" },
@@ -48,62 +53,74 @@ export default function UsersPage() {
   });
   const run = (f: () => Promise<unknown>, ok: string) => { setMenu(null); act.mutate(f, { onSuccess: () => setToast(ok) }); };
 
+  const [q, setQ] = useState("");
+  const [noMfa, setNoMfa] = useState(false);
+  const active = (users.data ?? []).filter((u) => u.isActive);
+  const withMfa = active.filter((u) => u.mfaEnabled || u.sso).length;
+  const needle = q.trim().toLocaleLowerCase("tr-TR");
+  const rows = (users.data ?? []).filter((u) => (!noMfa || (u.isActive && !u.mfaEnabled)) && (!needle || [u.fullName, u.email, u.department].some((x) => x?.toLocaleLowerCase("tr-TR").includes(needle))));
+
   const roleOptions = ROLES.filter((r) => isAdmin || r.key !== "Admin");
 
   return (
     <Box>
-      <Stack direction="row" sx={{ alignItems: "center", mb: 2 }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, flex: 1 }}>Kullanıcılar</Typography>
-        <Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => setInviteOpen(true)}>Kullanıcı davet et</Button>
+      <PageHeader title="Kullanıcılar" description={users.data ? `${active.length} etkin kullanıcı. ${withMfa} kişi iki adımlı doğrulama ya da kurumsal giriş kullanıyor.` : undefined}
+        actions={<Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => setInviteOpen(true)}>Kullanıcı davet et</Button>} />
+      <ErrorState error={users.error} onRetry={() => users.refetch()} sx={{ mb: 2 }} />
+      <Stack direction="row" sx={{ gap: 1.25, mb: 2, flexWrap: "wrap" }}>
+        <TextField size="small" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ad, e-posta ya da departman ara" sx={{ flex: "1 1 240px", maxWidth: 380 }}
+          slotProps={{ htmlInput: { "aria-label": "Kullanıcı ara" }, input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
+        <Chip label="Doğrulaması kapalı olanlar" onClick={() => setNoMfa((v) => !v)} color={noMfa ? "primary" : "default"} variant={noMfa ? "filled" : "outlined"} aria-pressed={noMfa} sx={{ height: 40 }} />
       </Stack>
-      {users.error && <Alert severity="error">{errorMessage(users.error)}</Alert>}
+      {users.isLoading && <ListSkeleton rows={7} />}
+      {users.data && !rows.length && <Card><EmptyState title="Eşleşen kullanıcı yok" action={<Button onClick={() => { setQ(""); setNoMfa(false); }}>Süzgeci temizle</Button>} /></Card>}
 
-      <Box sx={{ overflowX: "auto" }}>
-      <Table size="small" sx={{ bgcolor: "background.paper", minWidth: 720 }}>
+      <Card role="region" aria-label="Kullanıcı tablosu" tabIndex={0} sx={{ position: "relative", overflowX: "auto", display: rows.length ? "block" : "none" }}>
+      <Table size="small" sx={{ minWidth: 960 }} aria-label="Kullanıcılar">
         <TableHead>
           <TableRow>
-            <TableCell>Kullanıcı</TableCell><TableCell>E-posta</TableCell><TableCell>Rol</TableCell><TableCell>Departman</TableCell><TableCell>Uzmanlık</TableCell>
-            <TableCell>Durum</TableCell><TableCell>Son giriş</TableCell><TableCell width={48} />
+            <TableCell>Kullanıcı</TableCell><TableCell>Rol</TableCell><TableCell>Departman</TableCell><TableCell>Uzmanlık</TableCell>
+            <TableCell>Durum</TableCell><TableCell>İki adımlı</TableCell><TableCell>Son giriş</TableCell><TableCell width={48}><Box component="span" sx={visuallyHidden}>İşlemler</Box></TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
-          {users.data?.map((u) => {
+          {rows.map((u) => {
             const self = u.id === user?.id;
             const lockedRole = (u.role === "Admin" && !isAdmin) || self;
             return (
-              <TableRow key={u.id} hover sx={{ opacity: u.isActive ? 1 : 0.55 }}>
-                <TableCell><Person name={u.fullName} />{self && <Chip size="small" label="Siz" sx={{ ml: 1 }} />}</TableCell>
-                <TableCell>{u.email}</TableCell>
+              <TableRow key={u.id} hover sx={{ bgcolor: u.isActive ? undefined : "action.hover" }}>
+                <TableCell sx={{ minWidth: 190 }}><Person name={u.fullName} /><Typography variant="caption" color="text.secondary" component="div" sx={{ pl: 4 }}>{u.email}</Typography>{self && <Chip size="small" label="Siz" sx={{ ml: 1 }} />}</TableCell>
                 <TableCell>
-                  <Select size="small" variant="standard" value={u.role} disabled={lockedRole}
+                  <Select size="small" variant="standard" value={u.role} disabled={lockedRole} inputProps={{ "aria-label": `${u.fullName}: rol` }}
                     onChange={(e) => run(() => api.put(`/api/users/${u.id}/role`, { role: e.target.value }), "Rol güncellendi")}>
                     {(lockedRole ? ROLES : roleOptions).map((r) => <MenuItem key={r.key} value={r.key}>{r.label}</MenuItem>)}
                   </Select>
                 </TableCell>
-                <TableCell sx={{ minWidth: 170 }}>
+                <TableCell sx={{ minWidth: 140 }}>
                   <Autocomplete size="small" freeSolo options={depts.data ?? []} value={u.department ?? ""} disabled={!canManage}
                     onChange={(_, v) => { if ((v ?? "") !== (u.department ?? "")) run(() => api.put(`/api/users/${u.id}/department`, { department: v || null }), "Departman güncellendi"); }}
-                    renderInput={(p) => <TextField {...p} variant="standard" placeholder="—"
+                    renderInput={(p) => <TextField {...p} variant="standard" placeholder="Belirtilmemiş" slotProps={withLabel(p, `${u.fullName}: departman`)}
                       onBlur={(e) => { const v = e.target.value.trim(); if (v !== (u.department ?? "")) run(() => api.put(`/api/users/${u.id}/department`, { department: v || null }), "Departman güncellendi"); }} />} />
                 </TableCell>
-                <TableCell sx={{ minWidth: 220 }}>
+                <TableCell sx={{ minWidth: 180 }}>
                   {u.role === "Employee" ? <Typography variant="caption" color="text.secondary">—</Typography> : (
                     <Autocomplete multiple freeSolo size="small" options={areas.data ?? []} value={u.expertise ?? []} disabled={!canManage}
                       onChange={(_, v) => run(() => api.put(`/api/users/${u.id}/expertise`, { expertise: v }), "Uzmanlık alanları güncellendi")}
-                      renderInput={(p) => <TextField {...p} variant="standard" placeholder={(u.expertise ?? []).length ? "" : "Ekle…"} />} />
+                      renderInput={(p) => <TextField {...p} variant="standard" slotProps={withLabel(p, `${u.fullName}: uzmanlık alanları`)} placeholder={(u.expertise ?? []).length ? "" : "Ekle…"} />} />
                   )}
                 </TableCell>
                 <TableCell><StatusChip u={u} /></TableCell>
+                <TableCell>{u.mfaEnabled ? <Chip size="small" color="success" variant="outlined" label="Açık" /> : <Typography variant="body2" color="text.secondary">Kapalı</Typography>}{u.sso && <Typography variant="caption" color="text.secondary" component="div">Kurumsal giriş</Typography>}</TableCell>
                 <TableCell>{u.lastLoginAt ? timeAgo(u.lastLoginAt) : "—"}</TableCell>
                 <TableCell>
-                  {!self && <IconButton size="small" onClick={(e) => setMenu({ el: e.currentTarget, u })}><MoreIcon fontSize="small" /></IconButton>}
+                  {!self && <IconButton size="small" aria-label={`${u.fullName} için işlemler`} onClick={(e) => setMenu({ el: e.currentTarget, u })}><MoreIcon fontSize="small" /></IconButton>}
                 </TableCell>
               </TableRow>
             );
           })}
         </TableBody>
       </Table>
-      </Box>
+      </Card>
 
       <Menu anchorEl={menu?.el} open={!!menu} onClose={() => setMenu(null)}>
         {menu?.u.invited && menu.u.isActive && (
@@ -111,6 +128,9 @@ export default function UsersPage() {
         )}
         {menu?.u.locked && (
           <MenuItem onClick={() => run(() => api.post(`/api/users/${menu.u.id}/unlock`), "Kilit kaldırıldı")}>Kilidi kaldır</MenuItem>
+        )}
+        {menu?.u.mfaEnabled && isAdmin && (
+          <MenuItem onClick={() => run(() => api.post(`/api/users/${menu.u.id}/mfa/reset`), "İki adımlı doğrulama sıfırlandı; kişi yeniden kuracak")}>İki adımlı doğrulamayı sıfırla</MenuItem>
         )}
         {menu && isAdmin && (
           <MenuItem sx={{ color: "error.main" }} onClick={() => { setErase(menu.u); setMenu(null); }}>Kişisel veriyi sil (KVKK)…</MenuItem>
@@ -152,7 +172,7 @@ function EraseDialog({ user, onClose, onDone }: { user: UserLite | null; onClose
           {error && <Alert severity="error">{error}</Alert>}
           <Alert severity="warning">
             <b>{user?.fullName}</b> kullanıcısının adı, e-postası ve şifresi kalıcı olarak silinir, oturumları kapanır.
-            Açtığı ticket'lar ve istatistikler "Silinmiş kullanıcı" adıyla korunur. <b>Bu işlem geri alınamaz.</b>
+            Açtığı talepler ve istatistikler "Silinmiş kullanıcı" adıyla korunur. <b>Bu işlem geri alınamaz.</b>
           </Alert>
           <TextField label="Onaylamak için kişinin adını yazın" value={typed} onChange={(e) => setTyped(e.target.value)}
             placeholder={user?.fullName} autoFocus />

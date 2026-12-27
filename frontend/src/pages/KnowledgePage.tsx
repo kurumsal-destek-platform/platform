@@ -19,6 +19,7 @@ import ArchiveIcon from "@mui/icons-material/Inventory2Outlined";
 import { useAuth } from "../auth";
 import ImportDialog from "../components/ImportDialog";
 import { api, CATEGORIES, errorMessage, timeAgo, type Article, type ArticleLite, type ArticleRevisionT } from "../api";
+import { PageHeader } from "../components/ui";
 
 const SORTS: Record<string, string> = { title: "A → Z", recent: "Son güncellenen", popular: "En çok okunan", helpful: "En faydalı" };
 const refreshKb = (qc: ReturnType<typeof useQueryClient>) => {
@@ -63,17 +64,15 @@ export default function KnowledgePage() {
 
   return (
     <Box>
-      <Stack direction="row" sx={{ mb: 0.5, alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-        <Typography variant="h5" sx={{ flex: 1 }}>Bilgi bankası</Typography>
+      <PageHeader title="Bilgi bankası" description="Sık karşılaşılan sorunların çözümleri. Talep açmadan önce buraya göz atın." actions={<>
         {isManager && <Button startIcon={<ArchiveIcon />} onClick={() => setArchiveOpen(true)}>Arşiv</Button>}
         {isManager && <Button variant="outlined" startIcon={<UploadIcon />} onClick={() => setImportOpen(true)}>Doküman içe aktar</Button>}
         {isSupport && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>Yeni makale</Button>}
-      </Stack>
-      <Typography color="text.secondary" sx={{ mb: 2 }}>Sık karşılaşılan sorunların çözümleri. Talep açmadan önce buraya göz atın.</Typography>
+      </>} />
 
       <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} sx={{ mb: 2, alignItems: { md: "center" } }}>
         <TextField placeholder="Başlık, içerik veya etiket ara…" value={q} onChange={(e) => setQ(e.target.value)} size="small" sx={{ width: { md: 360 } }}
-          slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
+          slotProps={{ htmlInput: { "aria-label": "Makale ara" }, input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
         <Autocomplete size="small" sx={{ width: { md: 200 } }} options={(tags.data ?? []).map((t) => t.tag)} value={tag} onChange={(_, v) => setTag(v)}
           getOptionLabel={(t) => `#${t}`} renderInput={(p) => <TextField {...p} placeholder="Etiket" />} />
         <TextField select size="small" value={sort} onChange={(e) => setSort(e.target.value)} sx={{ width: { md: 190 } }} disabled={!!q}
@@ -84,7 +83,7 @@ export default function KnowledgePage() {
           <FormControlLabel control={<Switch checked={drafts} onChange={(e) => setDrafts(e.target.checked)} />} label="Taslakları göster" />
         )}
       </Stack>
-      <Stack direction="row" spacing={1} sx={{ mb: 2.5, flexWrap: "wrap", rowGap: 1 }}>
+      <Stack direction="row" sx={{ mb: 2.5, flexWrap: "wrap", gap: 1 }}>
         <Chip label={`Tümü (${all.length})`} color={cat === "" ? "primary" : "default"} variant={cat === "" ? "filled" : "outlined"} onClick={() => setCat("")} />
         {cats.map((c) => (
           <Chip key={c} label={`${c} (${counts[c]})`} color={cat === c ? "primary" : "default"} variant={cat === c ? "filled" : "outlined"} onClick={() => setCat(c)} />
@@ -134,9 +133,9 @@ function ArticleCard({ a, onOpen, onTag }: { a: ArticleLite; onOpen: () => void;
     <Card sx={{ display: "flex", "&:hover": { borderColor: "primary.main", boxShadow: "0 6px 18px rgba(20,60,55,0.10)" } }}>
       <CardActionArea onClick={onOpen} sx={{ p: 2.25, display: "flex", flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start" }}>
         <Stack direction="row" spacing={0.75} sx={{ mb: 1.25, flexWrap: "wrap", rowGap: 0.5 }}>
-          <Chip size="small" label={a.category} sx={{ bgcolor: "action.selected", color: "primary.main", fontWeight: 600 }} />
+          <Chip size="small" label={a.category} sx={{ bgcolor: "action.hover", color: "primary.main", fontWeight: 600 }} />
           {a.published === false && <Chip size="small" color="warning" label="Taslak" />}
-          {a.fromTicket && <Chip size="small" variant="outlined" label="Ticket'tan" />}
+          {a.fromTicket && <Chip size="small" variant="outlined" label="Talepten" />}
         </Stack>
         <Typography sx={{ fontWeight: 700, mb: 0.75, lineHeight: 1.35 }}>{a.title}</Typography>
         <Typography variant="body2" color="text.secondary"
@@ -202,7 +201,7 @@ function ArticleView({ id, onClosed }: { id: string; onClosed: () => void }) {
       <Stack direction={{ xs: "column", sm: "row" }} sx={{ alignItems: { sm: "flex-start" }, gap: 1 }}>
         <Box sx={{ flex: 1 }}>
           <Stack direction="row" spacing={0.75} sx={{ mb: 1, flexWrap: "wrap", rowGap: 0.5 }}>
-            <Chip size="small" label={a.category} sx={{ bgcolor: "action.selected", color: "primary.main", fontWeight: 600 }} />
+            <Chip size="small" label={a.category} sx={{ bgcolor: "action.hover", color: "primary.main", fontWeight: 600 }} />
             {a.tags?.map((t) => <Chip key={t} size="small" variant="outlined" label={`#${t}`} />)}
           </Stack>
           <Typography variant="h5">{a.title}</Typography>

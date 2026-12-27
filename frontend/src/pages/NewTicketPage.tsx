@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CircularProgress,
-  Alert, Box, Button, Card, CardContent, Chip, Collapse, MenuItem, Stack, TextField, Typography,
+  Alert, Box, Button, ButtonBase, Card, CardContent, Chip, Collapse, MenuItem, Stack, TextField, Typography,
 } from "@mui/material";
 import LightbulbIcon from "@mui/icons-material/LightbulbOutlined";
 import AttachIcon from "@mui/icons-material/AttachFile";
@@ -12,8 +12,13 @@ import AutoIcon from "@mui/icons-material/AutoFixHighOutlined";
 import SolveWizard from "../components/SolveWizard";
 import ScreenshotIcon from "@mui/icons-material/ScreenshotMonitorOutlined";
 import { celebrate } from "../delight";
-import { api, CATEGORIES, errorMessage, formatSize, PRIORITIES, type Article, type ArticleLite, type IncidentMatch } from "../api";
+import BackIcon from "@mui/icons-material/ArrowBackRounded";
+import { api, CATEGORIES, formatSize, PRIORITIES, type Article, type ArticleLite, type IncidentMatch, type RequestTypeT } from "../api";
 import MentionField from "../components/MentionField";
+import DynamicForm, { fieldId } from "../components/DynamicForm";
+import { TypeIcon } from "../components/typeIcons";
+import { ErrorState, ListSkeleton, PageHeader } from "../components/ui";
+import { toPayload, validateAnswers, type Answers } from "../forms";
 import PiiNotice from "../components/PiiNotice";
 import { ExpertsButton } from "../components/ExpertsDialog";
 
@@ -23,8 +28,48 @@ function useDebounce<T>(value: T, ms: number) {
   return v;
 }
 
-// Ticket formu + "Önce şunlara bakın" self-servis paneli
+// Yeni talep: önce tür seçilir, sonra o türün formu + "Önce şunlara bakın" paneli açılır
 export default function NewTicketPage() {
+  const loc = useLocation();
+  const [params, setParams] = useSearchParams();
+  const types = useQuery({ queryKey: ["requestTypes"], queryFn: async () => (await api.get<RequestTypeT[]>("/api/request-types")).data });
+  const chosen = params.get("type");
+  const pick = (id: string) => setParams({ type: id }, { state: loc.state });
+  const type = types.data?.find((t) => t.id === chosen);
+  if (types.isLoading) return <ListSkeleton rows={4} height={90} />;
+  // Asistandan gelen ya da hiç tür tanımlanmamış firmada genel form açılır
+  if (type || chosen === "genel" || loc.state || types.data?.length === 0 || types.error)
+    return <TicketForm key={type?.id ?? "genel"} type={type} onBack={types.data?.length ? () => setParams({}, { state: null }) : undefined} />;
+  return (
+    <Box sx={{ maxWidth: 980 }}>
+      <PageHeader title="Neye ihtiyacınız var?" description="Size uyan başlığı seçin; sadece o konuda gereken bilgileri soracağız." />
+      <TypeGrid types={types.data ?? []} onPick={pick} />
+    </Box>
+  );
+}
+
+export function TypeGrid({ types, onPick }: { types: RequestTypeT[]; onPick: (id: string) => void }) {
+  const tiles = [...types.map((t) => ({ id: t.id, icon: t.icon, name: t.name, text: t.description, approval: t.needsApproval })),
+    { id: "genel", icon: "help", name: "Başka bir konu", text: "Listede yoksa kısaca yazın, doğru kişiye biz iletelim.", approval: false }];
+  return (
+    <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none", display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(3, 1fr)" } }}>
+      {tiles.map((t) => (
+        <Card key={t.id} component="li" sx={{ display: "flex", transition: "border-color .15s", "&:hover": { borderColor: "primary.main" } }}>
+          <ButtonBase onClick={() => onPick(t.id)} sx={{ flex: 1, p: 2, gap: 1.75, alignItems: "flex-start", justifyContent: "flex-start", textAlign: "left" }}>
+            <Box sx={{ color: "primary.main", display: "flex", mt: 0.25 }}><TypeIcon name={t.icon} size={28} /></Box>
+            <Box component="span" sx={{ minWidth: 0 }}>
+              <Typography component="span" sx={{ display: "block", fontWeight: 700 }}>{t.name}</Typography>
+              <Typography component="span" variant="body2" color="text.secondary" sx={{ display: "block" }}>{t.text}</Typography>
+              {t.approval && <Typography component="span" variant="caption" sx={{ display: "block", mt: 0.75, fontWeight: 600, color: "text.secondary" }}>Yönetici onayından geçer</Typography>}
+            </Box>
+          </ButtonBase>
+        </Card>
+      ))}
+    </Box>
+  );
+}
+
+function TicketForm({ type, onBack }: { type?: RequestTypeT; onBack?: () => void }) {
   const nav = useNavigate();
   const qc = useQueryClient();
   // Asistandan gelindiyse: son soru başlığa, sohbet açıklamaya
@@ -32,22 +77,25 @@ export default function NewTicketPage() {
   const [title, setTitle] = useState(fromChat?.title?.slice(0, 200) ?? "");
   const [description, setDescription] = useState(fromChat?.description ?? "");
   const [mentions, setMentions] = useState<string[]>([]);
-  const [category, setCategory] = useState("Diğer");
-  const [priority, setPriority] = useState("Medium");
-  const [error, setError] = useState("");
+  const [category, setCategory] = useState(type?.category ?? "Diğer");
+  const [priority, setPriority] = useState(type?.priority ?? "Medium");
+  const [answers, setAnswers] = useState<Answers>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<unknown>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const [openArticle, setOpenArticle] = useState<string | null>(null);
   const [solved, setSolved] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [wizard, setWizard] = useState<string | null>(null);      // sihirbazdaki makale
-  const [tried, setTried] = useState<string | null>(null);        // sihirbaz başarısız: denenen adımlar ticket'a eklendi
+  const [tried, setTried] = useState<string | null>(null);        // sihirbaz başarısız: denenen adımlar talebe eklendi
   const [solvedSteps, setSolvedSteps] = useState<number | null>(null);
   const [shot, setShot] = useState<{ url: string; status: "reading" | "ok" | "fail"; title?: string; codes?: string[]; text?: string } | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  // 📸 Ekran görüntüsünden ticket: görüntü yerel olarak okunur, hata mesajı başlığa yazılır
+  // Ekran görüntüsünden ticket: görüntü yerel olarak okunur, hata mesajı başlığa yazılır
   const readScreenshot = async (file: File) => {
     if (!file.type.startsWith("image/")) return;
-    setFiles((f) => [...f, file]);   // görüntü ticket'a da eklensin
+    setFiles((f) => [...f, file]);   // görüntü talebe da eklensin
     setShot({ url: URL.createObjectURL(file), status: "reading" });
     try {
       const fd = new FormData();
@@ -84,7 +132,7 @@ export default function NewTicketPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shot?.status, suggestions.data]);
 
-  // Bu sorun zaten biliniyor mu? (aktif büyük olay ya da son 24 saatte benzer ticket'lar)
+  // Bu sorun zaten biliniyor mu? (aktif büyük olay ya da son 24 saatte benzer talepler)
   const match = useQuery({
     queryKey: ["incidentMatch", q],
     queryFn: async () => (await api.get<IncidentMatch>("/api/incidents/match", { params: { title, description } })).data,
@@ -95,7 +143,7 @@ export default function NewTicketPage() {
     mutationFn: async (incidentId: string) =>
       api.post("/api/tickets", { title: title || "Ben de etkileniyorum", description, category, priority, incidentId }),
     onSuccess: (_, incidentId) => { qc.invalidateQueries({ queryKey: ["myTickets"] }); setJoined(incidentId); },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => { setError(e); errorRef.current?.scrollIntoView({ block: "center" }); },
   });
 
   const article = useQuery({
@@ -106,9 +154,10 @@ export default function NewTicketPage() {
 
   const create = useMutation({
     mutationFn: async () => {
-      const t = (await api.post<{ id: string }>("/api/tickets", { title, description, category, priority, mentionedUserIds: mentions })).data;
-      // Seçilen dosyaları ticket'a yükle. Ticket açıldıktan sonra bir dosya yüklenemezse ticket'ı yine de aç
-      // (aksi halde kullanıcı tekrar "Ticket aç"a basıp aynı ticket'tan iki tane oluşturur); ekler ticket penceresinden yeniden eklenebilir.
+      const t = (await api.post<{ id: string }>("/api/tickets", { title, description, category, priority, mentionedUserIds: mentions,
+        requestTypeId: type?.id, fields: type ? toPayload(type.fields, answers) : undefined })).data;
+      // Seçilen dosyaları talebe yükle. Talep açıldıktan sonra bir dosya yüklenemezse talebi yine de aç
+      // (aksi halde kullanıcı tekrar "Talep aç"a basıp aynı talepten iki tane oluşturur); ekler talep penceresinden yeniden eklenebilir.
       let failed = 0;
       for (const f of files) {
         const form = new FormData();
@@ -119,10 +168,19 @@ export default function NewTicketPage() {
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["myTickets"] });
-      nav(r.failed ? `/tickets?open=${r.id}` : "/tickets");
+      nav(`/tickets?open=${r.id}&created=1`);
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => { setError(e); errorRef.current?.scrollIntoView({ block: "center" }); },
   });
+
+  const submit = () => {
+    const bad = type ? validateAnswers(type.fields, answers) : {};
+    setFieldErrors(bad);
+    const first = type?.fields.find((f) => bad[f.key]);
+    if (first) { document.getElementById(fieldId(first.key))?.focus(); return; }
+    setError(null);
+    create.mutate();
+  };
 
   const markSolved = async (articleId: string) => {
     await api.post("/api/kb/feedback", { articleId, solved: true, source: "article" });
@@ -165,27 +223,32 @@ export default function NewTicketPage() {
     return (
       <Box sx={{ maxWidth: 600 }}>
         <Alert severity="success" sx={{ mb: 2 }}>
-          Harika! Sorununuz {solvedSteps ? `${solvedSteps}. adımda` : "bilgi bankası ile"} çözüldü, ticket açmanıza gerek kalmadı. 🎉
+          Sorununuz {solvedSteps ? `${solvedSteps}. adımda` : "bilgi bankası ile"} çözüldü, talep açmanıza gerek kalmadı.
           <Typography variant="body2" sx={{ mt: 0.5 }}>Destek ekibinin yanıtını beklemek yerine birkaç dakikada işinize döndünüz.</Typography>
         </Alert>
         <Button variant="contained" onClick={() => nav("/")}>Ana sayfaya dön</Button>
       </Box>
     );
 
-  return (
+  return (<>
+    <PageHeader title={<Stack component="span" direction="row" spacing={1.25} sx={{ alignItems: "center" }}>{type && <Box component="span" sx={{ color: "primary.main", display: "flex" }}><TypeIcon name={type.icon} size={28} /></Box>}<span>{type?.name ?? "Yeni talep"}</span></Stack>}
+      description={type?.description ?? "Ne olduğunu yazın; kategoriyi siz seçmezseniz destek ekibi belirler."}
+      actions={onBack && <Button startIcon={<BackIcon />} onClick={onBack}>Başka tür seç</Button>} />
     <Stack direction={{ xs: "column", lg: "row" }} spacing={3} sx={{ alignItems: "flex-start" }}>
-      <Card variant="outlined" sx={{ flex: 1, width: "100%" }}>
+      <Card sx={{ flex: 1, width: "100%" }}>
         <CardContent>
-          <Typography variant="h5" sx={{ fontWeight: 700, mb: 2 }}>Yeni ticket</Typography>
           {fromChat?.description && (
             <Alert severity="info" sx={{ mb: 2 }}>Asistanla yazışmanız açıklamaya eklendi; destek ekibi aynı şeyleri tekrar sormayacak.</Alert>
           )}
-          <Stack spacing={2}>
-            {error && <Alert severity="error">{error}</Alert>}
+          <Stack spacing={2} component="form" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
+            <Box ref={errorRef} sx={{ display: error ? "block" : "none" }}><ErrorState error={error} /></Box>
+            {type?.needsApproval && (
+              <Alert severity="info">Göndermeden önce bilin: bu talep {type.approvalSteps.length > 1 ? `${type.approvalSteps.length} onaydan` : "bir onaydan"} geçer ({type.approvalSteps.map((s) => s.label).join(", ")}).</Alert>
+            )}
             <Box
               onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
               onDrop={(e) => { e.preventDefault(); setDragging(false); const f = Array.from(e.dataTransfer.files).find((x) => x.type.startsWith("image/")); if (f) readScreenshot(f); }}
-              sx={{ p: 1.5, borderRadius: 2, border: "2px dashed", borderColor: dragging ? "primary.main" : "divider",
+              sx={{ display: type?.needsApproval && !shot ? "none" : undefined, p: 1.5, borderRadius: 2, border: "2px dashed", borderColor: dragging ? "primary.main" : "divider",
                 bgcolor: dragging ? "action.hover" : "transparent", transition: "all .15s" }}>
               {!shot ? (
                 <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
@@ -204,8 +267,8 @@ export default function NewTicketPage() {
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     {shot.status === "reading" && <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}><CircularProgress size={16} /><Typography variant="body2">Ekrandaki yazı okunuyor…</Typography></Stack>}
                     {shot.status === "ok" && (<>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>📸 Okunan hata: "{shot.title}"</Typography>
-                      <Typography variant="caption" color="text.secondary">Başlık ve açıklamaya eklendi{shot.codes?.length ? ` · kod: ${shot.codes.join(", ")}` : ""}. Görüntü ticket'a eklenecek.</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>Okunan hata: "{shot.title}"</Typography>
+                      <Typography variant="caption" color="text.secondary">Başlık ve açıklamaya eklendi{shot.codes?.length ? ` · kod: ${shot.codes.join(", ")}` : ""}. Görüntü talebe eklenecek.</Typography>
                     </>)}
                     {shot.status === "fail" && <Typography variant="body2" color="text.secondary">Görüntü eklendi ama içindeki yazı okunamadı. Sorunu kısaca yazar mısınız?</Typography>}
                   </Box>
@@ -215,7 +278,7 @@ export default function NewTicketPage() {
             </Box>
             {tried !== null && (
               <Alert severity="info" onClose={() => setTried(null)}>
-                Denediğiniz adımlar açıklamaya eklendi; destek ekibi bunları size tekrar sormayacak. Ticket'ı açabilirsiniz.
+                Denediğiniz adımlar açıklamaya eklendi; destek ekibi bunları size tekrar sormayacak. Talebi açabilirsiniz.
               </Alert>
             )}
             {match.data?.incident && (
@@ -224,7 +287,7 @@ export default function NewTicketPage() {
                   onClick={() => join.mutate(match.data!.incident!.id)}>Ben de etkileniyorum</Button>}>
                 <b>Bu sorun biliniyor:</b> {match.data.incident.title}
                 <Typography variant="body2">
-                  {match.data.incident.affected} kişi bildirdi, ekip üzerinde çalışıyor. Yeni ticket açmak yerine etkilenenler listesine katılın;
+                  {match.data.incident.affected} kişi bildirdi, ekip üzerinde çalışıyor. Yeni talep açmak yerine etkilenenler listesine katılın;
                   çözülünce otomatik haber alırsınız.
                 </Typography>
               </Alert>
@@ -232,14 +295,15 @@ export default function NewTicketPage() {
             {!match.data?.incident && (match.data?.similarOpen ?? 0) >= 2 && (
               <Alert severity="info">Son 24 saatte {match.data!.similarOpen} kişi benzer bir sorun bildirdi. Ekip bilgilendirildi.</Alert>
             )}
-            <TextField label="Sorununuzu kısaca yazın" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+            <TextField label={type?.needsApproval ? "Kısa başlık" : "Sorununuzu kısaca yazın"} required value={title} onChange={(e) => setTitle(e.target.value)} autoFocus slotProps={{ htmlInput: { maxLength: 200 } }} />
+            {type && type.fields.length > 0 && <DynamicForm fields={type.fields} values={answers} onChange={(v) => { setAnswers(v); setFieldErrors({}); }} errors={fieldErrors} />}
             <MentionField label="Açıklama" value={description} onChange={setDescription} onMentions={setMentions} multiline minRows={4}
               helperText="Birini eklemek için @ yazıp adını yazmaya başlayın; o kişi talebi takip eder ve bildirim alır." />
             <PiiNotice texts={[title, description]} onMask={([t, d]) => { setTitle(t); setDescription(d); }} />
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ alignItems: { sm: "center" } }}>
-              <TextField select label="Kategori" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ flex: 1 }}>
+              {!type && <TextField select label="Kategori" value={category} onChange={(e) => setCategory(e.target.value)} sx={{ flex: 1 }}>
                 {CATEGORIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
-              </TextField>
+              </TextField>}
               <TextField select label="Öncelik" value={priority} onChange={(e) => setPriority(e.target.value)} sx={{ flex: 1 }}>
                 {Object.entries(PRIORITIES).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
               </TextField>
@@ -259,15 +323,13 @@ export default function NewTicketPage() {
               </Stack>
             </Box>
             <Box>
-              <Button variant="contained" disabled={!title.trim() || create.isPending} onClick={() => create.mutate()}>
-                Ticket aç
-              </Button>
+              <Button type="submit" variant="contained" size="large" disabled={!title.trim() || create.isPending}>{create.isPending ? "Gönderiliyor…" : type?.needsApproval ? "Onaya gönder" : "Talebi gönder"}</Button>
             </Box>
           </Stack>
         </CardContent>
       </Card>
 
-      <Card variant="outlined" sx={{ width: { xs: "100%", lg: 380 }, borderColor: "primary.main" }}>
+      <Card component="aside" aria-label="Çözüm önerileri" sx={{ width: { xs: "100%", lg: 380 }, flexShrink: 0, position: { lg: "sticky" }, top: 80 }}>
         <CardContent>
           <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
             <LightbulbIcon color="primary" />
@@ -278,16 +340,16 @@ export default function NewTicketPage() {
               onSolved={wizardSolved} onEscalate={wizardEscalate} onCancel={() => setWizard(null)} />
           ) : (<>
           {q.length < 5 && <Typography variant="body2" color="text.secondary">Sorununuzu yazdıkça benzer çözümler burada görünür.</Typography>}
+          {q.length >= 5 && !suggestions.data && <Typography variant="body2" color="text.secondary" role="status">Benzer çözümler aranıyor…</Typography>}
           {q.length >= 5 && suggestions.data?.length === 0 && (
             <Typography variant="body2" color="text.secondary">Benzer bir çözüm bulunamadı.</Typography>
           )}
           <Stack spacing={1}>
             {suggestions.data?.map((a) => (
               <Box key={a.id} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600, cursor: "pointer" }}
-                  onClick={() => setOpenArticle(openArticle === a.id ? null : a.id)}>
-                  {a.title}
-                </Typography>
+                <ButtonBase aria-expanded={openArticle === a.id} onClick={() => setOpenArticle(openArticle === a.id ? null : a.id)} sx={{ textAlign: "left", display: "block", width: "100%", borderRadius: 1 }}>
+                  <Typography variant="body2" component="span" sx={{ fontWeight: 600 }}>{a.title}</Typography>
+                </ButtonBase>
                 <Typography variant="caption" color="text.secondary">{a.category}</Typography>
                 <Collapse in={openArticle === a.id}>
                   <Typography variant="body2" sx={{ mt: 1, whiteSpace: "pre-wrap" }}>{article.data?.body}</Typography>
@@ -305,5 +367,5 @@ export default function NewTicketPage() {
         </CardContent>
       </Card>
     </Stack>
-  );
+  </>);
 }

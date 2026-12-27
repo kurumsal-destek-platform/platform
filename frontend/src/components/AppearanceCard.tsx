@@ -41,7 +41,7 @@ export default function AppearanceCard() {
   const custom = color.startsWith("#");
 
   return (
-    <Card variant="outlined" sx={{ mb: 2 }}>
+    <Card sx={{ mb: 2 }}>
       <CardContent>
         <Stack direction="row" sx={{ alignItems: "center", mb: 0.5 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 600, flex: 1 }}>Görünüm</Typography>

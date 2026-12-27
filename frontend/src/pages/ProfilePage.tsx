@@ -1,124 +1,77 @@
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { Alert, Avatar, Box, Button, Card, CardContent, Stack, Typography } from "@mui/material";
+import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Alert, Avatar, Box, Button, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { useAuth } from "../auth";
-import { api, downloadFile, errorMessage, type Me } from "../api";
-import { initials } from "../components/Layout";
-import { PasswordField, PasswordStrength, passwordOk } from "./AuthPages";
+import { downloadFile, errorMessage, roleLine } from "../api";
+import { initials } from "../people";
 import { MyBadges } from "../components/Badges";
-import { resetTour } from "../components/WelcomeTour";
+import { resetTour } from "../tour";
 import { avatarColor } from "../theme";
 import AppearanceCard from "../components/AppearanceCard";
+import { MfaCard, PasswordCard, SessionsCard } from "../components/SecurityCards";
+import { Section } from "../components/ui";
 
-const ROLE_TR: Record<string, string> = { Employee: "Çalışan", Agent: "Destek uzmanı", Manager: "Yönetici", Admin: "Admin" };
+const TABS = [["genel", "Genel"], ["guvenlik", "Güvenlik"], ["gorunum", "Görünüm"], ["veri", "Verilerim"]] as const;
 
 export default function ProfilePage() {
-  const { user, setSession, logout } = useAuth();
-  const nav = useNavigate();
-  const me = useQuery({
-    queryKey: ["me"],
-    queryFn: async () => (await api.get<Me & { lastLoginAt?: string | null }>("/api/auth/me")).data,
-  });
-  const [cur, setCur] = useState("");
-  const [next, setNext] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [exportMsg, setExportMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const exportMine = async () => {
-    setExporting(true); setExportMsg(null);
-    try {
-      const name = await downloadFile("/api/privacy/me/export", "verilerim.json");
-      setExportMsg({ ok: true, text: `${name} indirildi.` });
-    } catch (err) { setExportMsg({ ok: false, text: errorMessage(err) }); } finally { setExporting(false); }
-  };
-
-  const change = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!passwordOk(next)) { setMsg({ ok: false, text: "Yeni şifre kurallarını sağlamıyor." }); return; }
-    if (next !== confirm) { setMsg({ ok: false, text: "Şifreler eşleşmiyor." }); return; }
-    setBusy(true); setMsg(null);
-    try {
-      const r = await api.post<{ token: string; user: Me }>("/api/auth/change-password", { currentPassword: cur, newPassword: next });
-      setSession(r.data.token, r.data.user, true);
-      setCur(""); setNext(""); setConfirm("");
-      setMsg({ ok: true, text: "Şifreniz değişti. Diğer cihazlardaki oturumlar kapatıldı." });
-    } catch (err) { setMsg({ ok: false, text: errorMessage(err) }); } finally { setBusy(false); }
-  };
-
-  const logoutAll = async () => {
-    if (!window.confirm("Bu cihaz dahil tüm cihazlardan çıkış yapılacak. Emin misiniz?")) return;
-    await api.post("/api/auth/logout-all").catch(() => {});
-    logout();
-    nav("/login");
-  };
-
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some(([k]) => k === params.get("tab")) ? params.get("tab")! : "genel";
   return (
-    <Box sx={{ maxWidth: 640 }}>
-      <Typography variant="h5" sx={{ fontWeight: 700, mb: 2 }}>Profil</Typography>
-      <Card variant="outlined" sx={{ mb: 2 }}>
-        <CardContent>
-          <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-            <Avatar sx={{ width: 56, height: 56, bgcolor: avatarColor(user?.fullName) }}>{initials(user?.fullName)}</Avatar>
-            <Box>
-              <Typography variant="h6">{user?.fullName}</Typography>
-              <Typography variant="body2" color="text.secondary">{user?.email}</Typography>
-              <Typography variant="caption" color="text.secondary">
-                {user?.tenantName} · {ROLE_TR[user?.role ?? ""] ?? user?.role}{user?.department && ` · ${user.department}`}
-                {me.data?.lastLoginAt && ` · Son giriş: ${new Date(me.data.lastLoginAt).toLocaleString("tr-TR")}`}
-              </Typography>
-            </Box>
-          </Stack>
-        </CardContent>
-      </Card>
-
-      <Box sx={{ mb: 2 }}><MyBadges userId={user?.id} /></Box>
-
-      <AppearanceCard />
-
-      <Card variant="outlined" sx={{ mb: 2 }}>
-        <CardContent>
-          <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 2 }}>Şifre değiştir</Typography>
-          <form onSubmit={change}>
-            <Stack spacing={2}>
-              {msg && <Alert severity={msg.ok ? "success" : "error"}>{msg.text}</Alert>}
-              <PasswordField label="Mevcut şifre" value={cur} onChange={setCur} autoComplete="current-password" />
-              <PasswordField label="Yeni şifre" value={next} onChange={setNext} autoComplete="new-password" />
-              <PasswordStrength password={next} />
-              <PasswordField label="Yeni şifre (tekrar)" value={confirm} onChange={setConfirm} autoComplete="new-password" />
-              <Box><Button type="submit" variant="contained" disabled={busy}>Şifreyi değiştir</Button></Box>
-            </Stack>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card variant="outlined" sx={{ mb: 2 }}>
-        <CardContent>
-          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Kişisel verilerim (KVKK)</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Hakkınızda tutulan bilgileri (profil, açtığınız ticket'lar, mesajlarınız, asistana sorduğunuz sorular) tek dosya olarak indirebilirsiniz.
-            Hesabınızın silinmesini isterseniz firma yöneticinize başvurun.
-          </Typography>
-          {exportMsg && <Alert severity={exportMsg.ok ? "success" : "error"} sx={{ mb: 2 }}>{exportMsg.text}</Alert>}
-          <Button variant="outlined" onClick={exportMine} disabled={exporting}>{exporting ? "Hazırlanıyor…" : "Verilerimi indir"}</Button>
-        </CardContent>
-      </Card>
-
-      <Card variant="outlined">
-        <CardContent>
-          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Oturumlar</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Hesabınızın başka bir cihazda açık kaldığını düşünüyorsanız tüm oturumları kapatın.
-          </Typography>
-          <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
-            <Button color="error" variant="outlined" onClick={logoutAll}>Tüm cihazlardan çıkış yap</Button>
-            <Button onClick={() => { if (user) { resetTour(user.id); window.location.reload(); } }}>Tanıtım turunu tekrar göster</Button>
-          </Stack>
-        </CardContent>
-      </Card>
+    <Box sx={{ maxWidth: 760 }}>
+      <Stack direction="row" spacing={2} sx={{ alignItems: "center", mb: 2 }}>
+        <Avatar sx={{ width: 60, height: 60, fontSize: 22, fontWeight: 700, color: "#fff", bgcolor: avatarColor(user?.fullName) }}>{initials(user?.fullName)}</Avatar>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h5" component="h1">{user?.fullName}</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{user?.email}</Typography>
+        </Box>
+      </Stack>
+      <Tabs value={tab} onChange={(_, v) => setParams(v === "genel" ? {} : { tab: v }, { replace: true })} variant="scrollable" allowScrollButtonsMobile sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}>
+        {TABS.map(([k, l]) => <Tab key={k} value={k} label={l} />)}
+      </Tabs>
+      {tab === "genel" && <General />}
+      {tab === "guvenlik" && <Stack spacing={2}><MfaCard /><PasswordCard /><SessionsCard /></Stack>}
+      {tab === "gorunum" && <AppearanceCard />}
+      {tab === "veri" && <MyData />}
     </Box>
+  );
+}
+
+function General() {
+  const { user } = useAuth();
+  const rows: [string, string | null | undefined][] = [
+    ["Şirket", user?.tenantName], ["Rol", roleLine(user?.role)], ["Departman", user?.department ?? "Belirtilmemiş"],
+    ["Son giriş", user?.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString("tr-TR") : "—"],
+  ];
+  return (
+    <Stack spacing={2}>
+      <Section title="Hesap" hint="Rol ve departmanınızı yöneticiniz değiştirebilir.">
+        <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: { xs: "1fr", sm: "140px 1fr" }, rowGap: { xs: 0.25, sm: 1.25 } }}>
+          {rows.map(([k, v]) => [
+            <Typography key={k} component="dt" variant="body2" color="text.secondary">{k}</Typography>,
+            <Typography key={k + "v"} component="dd" variant="body2" sx={{ m: 0, mb: { xs: 1, sm: 0 }, fontWeight: 600 }}>{v}</Typography>,
+          ])}
+        </Box>
+      </Section>
+      <MyBadges userId={user?.id} />
+      <Section title="Tanıtım turu" hint="Yeni özellikleri bir dakikada gösterir."
+        action={<Button onClick={() => { if (user) { resetTour(user.id); window.location.assign("/"); } }}>Turu başlat</Button>} />
+    </Stack>
+  );
+}
+
+function MyData() {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const run = async () => {
+    setBusy(true); setMsg(null);
+    try { setMsg({ ok: true, text: `${await downloadFile("/api/privacy/me/export", "verilerim.json")} indirildi.` }); }
+    catch (err) { setMsg({ ok: false, text: errorMessage(err) }); } finally { setBusy(false); }
+  };
+  return (
+    <Section title="Kişisel verilerim (KVKK)" hint="Profiliniz, açtığınız talepler, mesajlarınız ve asistana sorduklarınız tek dosyada iner. Hesabınızın silinmesi için şirket yöneticinize başvurun.">
+      {msg && <Alert severity={msg.ok ? "success" : "error"} sx={{ mb: 2 }}>{msg.text}</Alert>}
+      <Button variant="outlined" onClick={run} disabled={busy}>{busy ? "Hazırlanıyor…" : "Verilerimi indir"}</Button>
+    </Section>
   );
 }

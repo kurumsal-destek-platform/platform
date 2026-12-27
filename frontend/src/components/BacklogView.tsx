@@ -74,7 +74,7 @@ export default function BacklogView({ project, items, sprints, onOpen, onError }
         );
       })}
 
-      <Card variant="outlined" sx={{ p: 1.5 }}>
+      <Card sx={{ p: 1.5 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
           <Typography sx={{ fontWeight: 700 }}>Backlog</Typography>
           <Typography variant="caption" color="text.secondary">· {backlog.length} iş</Typography>

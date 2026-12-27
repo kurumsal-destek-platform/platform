@@ -12,7 +12,7 @@ import { useAuth } from "../auth";
 import PiiShieldCard from "./PiiShieldCard";
 
 // Ayarlar sayfasının alt kartları: e-posta kanalı, otomasyon kısayolu, haftalık özet, KVKK veri dışa aktarma
-export default function SettingsExtras() {
+export default function SettingsExtras({ part }: { part: "channels" | "privacy" }) {
   const { user } = useAuth();
   const nav = useNavigate();
   const qc = useQueryClient();
@@ -21,8 +21,8 @@ export default function SettingsExtras() {
   const [preview, setPreview] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const channel = useQuery({ queryKey: ["mailChannel"], queryFn: async () => (await api.get<MailChannelT>("/api/mail/channel")).data, refetchInterval: 30000 });
-  const digest = useQuery({ queryKey: ["digest"], queryFn: async () => (await api.get<DigestPreview>("/api/digest/preview")).data });
+  const channel = useQuery({ queryKey: ["mailChannel"], enabled: part === "channels", queryFn: async () => (await api.get<MailChannelT>("/api/mail/channel")).data, refetchInterval: 30000 });
+  const digest = useQuery({ queryKey: ["digest"], enabled: part === "channels", queryFn: async () => (await api.get<DigestPreview>("/api/digest/preview")).data });
   const toggle = useMutation({
     mutationFn: async (enabled: boolean) => api.put("/api/digest/settings", { enabled }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["digest"] }),
@@ -44,19 +44,20 @@ export default function SettingsExtras() {
     <Stack spacing={2}>
       {msg && <Alert severity={msg.ok ? "success" : "error"} onClose={() => setMsg(null)}>{msg.text}</Alert>}
 
-      <Card variant="outlined">
+      {part === "channels" && (<>
+      <Card>
         <CardContent>
           <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
             <MailIcon color="primary" />
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, flex: 1 }}>E-postadan ticket</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, flex: 1 }}>E-postadan talep</Typography>
             {ch && <Chip size="small" color={inboxOn ? "success" : "default"} label={inboxOn ? "Açık" : "Kapalı"} />}
           </Stack>
           {channel.error && <Alert severity="error">{errorMessage(channel.error)}</Alert>}
           {ch && (
             <>
               <Typography variant="body2" sx={{ mb: 1 }}>
-                Çalışanlar <b>{ch.supportAddress}</b> adresine yazdığında mail otomatik olarak ticket olur. Destek ekibinin
-                cevabı çalışana e-postayla gider; çalışan maili yanıtlarsa cevap aynı ticket'a eklenir.
+                Çalışanlar <b>{ch.supportAddress}</b> adresine yazdığında mail otomatik olarak talep olur. Destek ekibinin
+                cevabı çalışana e-postayla gider; çalışan maili yanıtlarsa cevap aynı talebe eklenir.
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 {ch.mailpitInbox ? "Kaynak: Mailpit (demo gelen kutusu, 10 sn'de bir okunur)" : ch.webhook ? "Kaynak: e-posta sağlayıcısı (webhook)" : "Gelen kutusu bağlı değil."}
@@ -68,7 +69,7 @@ export default function SettingsExtras() {
         </CardContent>
       </Card>
 
-      <Card variant="outlined">
+      <Card>
         <CardContent>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
             <BoltIcon color="primary" />
@@ -81,11 +82,11 @@ export default function SettingsExtras() {
         </CardContent>
       </Card>
 
-      <Card variant="outlined">
+      <Card>
         <CardContent>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>Haftalık yönetici özeti</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-            Her pazartesi 09:00'da yönetici ve adminlere e-posta: açılan/çözülen ticket, SLA, memnuniyet, cevapsız sorular ve tasarruf.
+            Her pazartesi 09:00'da yönetici ve adminlere e-posta: açılan ve çözülen talepler, SLA, memnuniyet, cevapsız sorular ve tasarruf.
           </Typography>
           {digest.error && <Alert severity="error" sx={{ mb: 1 }}>{errorMessage(digest.error)}</Alert>}
           {digest.data && (
@@ -101,15 +102,16 @@ export default function SettingsExtras() {
           )}
         </CardContent>
       </Card>
+      </>)}
 
-      {(isAdmin || user?.role === "Manager") && <PiiShieldCard isAdmin={isAdmin} />}
+      {part === "privacy" && <PiiShieldCard isAdmin={isAdmin} />}
 
-      {isAdmin && (
-        <Card variant="outlined">
+      {part === "privacy" && isAdmin && (
+        <Card>
           <CardContent>
             <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>Veri ve gizlilik (KVKK)</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-              Firmanızın tüm verisini (kullanıcılar, ticket'lar, yazışmalar, makaleler, projeler, denetim kaydı) tek JSON dosyası olarak indirin.
+              Firmanızın tüm verisini (kullanıcılar, talepler, yazışmalar, makaleler, projeler, denetim kaydı) tek JSON dosyası olarak indirin.
               Şifre bilgisi dosyaya girmez; işlem denetim kaydına yazılır. Ayrılan çalışanın kişisel verisini Kullanıcılar sayfasından silebilirsiniz.
             </Typography>
             <Button variant="outlined" onClick={() => exportAll.mutate()} disabled={exportAll.isPending}>
@@ -123,7 +125,7 @@ export default function SettingsExtras() {
         <DialogTitle>Haftalık özet önizleme</DialogTitle>
         <DialogContent dividers sx={{ p: 0, bgcolor: "#fff" }}>
           {/* Mail HTML'i sunucuda üretilir; yine de betik çalıştırmayan, izole bir çerçevede gösterilir */}
-          {digest.data && <Box component="iframe" title="Haftalık özet" sandbox="" srcDoc={digest.data.html}
+          {digest.data && <Box component="iframe" title="Haftalık özet" tabIndex={0} sandbox="" srcDoc={digest.data.html}
             sx={{ width: "100%", height: { xs: "100%", sm: 560 }, border: 0, display: "block" }} />}
         </DialogContent>
         <DialogActions><Button onClick={() => setPreview(false)}>Kapat</Button></DialogActions>

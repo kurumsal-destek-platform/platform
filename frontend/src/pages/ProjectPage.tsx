@@ -16,9 +16,10 @@ import SprintRisk from "../components/SprintRisk";
 import BacklogView from "../components/BacklogView";
 import { useAuth } from "../auth";
 import { DueDate, LabelChips, Person, PriorityText, StatusChip, TypeIcon } from "../components/common";
-import SavedFilters, { type FilterState } from "../components/SavedFilters";
+import type { FilterState } from "../components/SavedFilters";
 import { LabelsField } from "../components/ItemSections";
 import WorkItemDialog from "../components/WorkItemDialog";
+import { PageHeader } from "../components/ui";
 
 export default function ProjectPage() {
   const { key = "" } = useParams();
@@ -100,12 +101,8 @@ export default function ProjectPage() {
 
   return (
     <Box>
-      <Typography variant="caption" color="text.secondary">Projeler</Typography>
-      <Stack direction="row" sx={{ alignItems: "center", mb: 1 }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, flex: 1 }}>{p.name}</Typography>
-        {isManager && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>Oluştur</Button>}
-      </Stack>
-      <Tabs value={tab} onChange={(_, v) => { setTab(v); setParams({ tab: TAB_NAMES[v] }, { replace: true }); }}
+      <PageHeader title={p.name} description={p.key} actions={isManager && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>İş oluştur</Button>} />
+      <Tabs variant="scrollable" allowScrollButtonsMobile value={tab} onChange={(_, v) => { setTab(v); setParams({ tab: TAB_NAMES[v] }, { replace: true }); }}
         sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}>
         <Tab label="Backlog" /><Tab label="Pano" /><Tab label="Liste" /><Tab label="Zaman çizelgesi" /><Tab label="Üyeler" />
       </Tabs>
@@ -155,12 +152,13 @@ export default function ProjectPage() {
           </TextField>
           <Chip label="Gecikenler" color={onlyOverdue ? "error" : "default"} variant={onlyOverdue ? "filled" : "outlined"}
             onClick={() => setOnlyOverdue(!onlyOverdue)} />
-          <SavedFilters projectKey={key} current={filterState} onApply={applyFilter} />
+          {/* Kayıtlı filtreler menüsü (SavedFilters) sunucuda /api/projects/{key}/filters ucu yazılınca buraya geri konacak */}
+          {Object.values(filterState).some(Boolean) && <Button size="small" onClick={() => applyFilter({})}>Temizle</Button>}
         </Stack>
       )}
 
       {tab === 2 && (
-        <Card variant="outlined">
+        <Card>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -208,7 +206,7 @@ export default function ProjectPage() {
       )}
 
       {tab === 4 && (
-        <Card variant="outlined" sx={{ p: 2 }}>
+        <Card sx={{ p: 2 }}>
           {p.members.map((m) => (
             <Stack key={m.userId} direction="row" sx={{ alignItems: "center", py: 1 }}>
               <Box sx={{ flex: 1 }}><Person name={m.fullName} /></Box>

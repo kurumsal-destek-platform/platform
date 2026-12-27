@@ -23,7 +23,7 @@ export default function SprintRisk({ sprintId, onOpen }: { sprintId: string; onO
   const lv = LEVEL[r.level];
 
   return (
-    <Card variant="outlined" sx={{ mb: 2, borderLeft: 4, borderLeftColor: `${lv.color}.main` }}>
+    <Card sx={{ mb: 2, borderLeft: 4, borderLeftColor: `${lv.color}.main` }}>
       <CardContent sx={{ pb: "12px !important" }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ alignItems: { sm: "center" } }}>
           <InsightsIcon color={lv.color} />
@@ -68,7 +68,7 @@ export default function SprintRisk({ sprintId, onOpen }: { sprintId: string; onO
                 </>
               )}
               <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Öneriler</Typography>
-              {r.recommendations.map((x) => <Typography key={x} variant="body2" sx={{ mb: 0.5 }}>💡 {x}</Typography>)}
+              {r.recommendations.map((x) => <Typography key={x} variant="body2" sx={{ mb: 0.5 }}>• {x}</Typography>)}
             </Box>
           </Stack>
         </Collapse>

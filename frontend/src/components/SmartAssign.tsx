@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Avatar, Box, Button, Card, Chip, LinearProgress, Skeleton, Stack, Typography } from "@mui/material";
 import AutoIcon from "@mui/icons-material/AutoAwesome";
 import { api, errorMessage, type AssignSuggestion, type Ticket } from "../api";
-import { initials } from "./Layout";
+import { initials } from "../people";
 import { avatarColor } from "../theme";
 
 // "Bunu en iyi kim çözer?" — geçmiş çözümler + hız + mevcut iş yükü

@@ -10,7 +10,7 @@ Jira benzeri proje yönetimi + ticket + self-servis bilgi bankası + kendi sunuc
 | ml/ | Model seçimi, fine-tuning, raporlar |
 | contracts/ | openapi.yaml, rag-api.yaml |
 | data/synthetic/ | Sentetik demo verisi |
-| docs/ | Veri modeli, kararlar |
+| docs/ | [Kullanım kılavuzu](docs/KULLANIM-KILAVUZU.md), veri modeli, kararlar |
 
 ## Başlarken
 1. Repoyu kısa bir yola klonlayın (Windows: `C:\dev`).

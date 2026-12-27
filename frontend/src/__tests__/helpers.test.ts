@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildHistory, describeRule, filenameFromDisposition, highlightParts, readTicketFilters, transcript, writeTicketFilters, type ChatMsg,
+  buildHistory, describeRule, feedbackArticleId, filenameFromDisposition, highlightParts, readTicketFilters, transcript, writeTicketFilters, type ChatMsg,
 } from "../helpers";
 
 describe("İndirilen dosyanın adı", () => {
@@ -10,6 +10,17 @@ describe("İndirilen dosyanın adı", () => {
     expect(filenameFromDisposition('attachment; filename="firma-verisi.json"', "x.json")).toBe("firma-verisi.json");
   });
   it("başlık yoksa yedek ad kullanılır", () => expect(filenameFromDisposition(undefined, "x.json")).toBe("x.json"));
+});
+
+describe("Asistan geri bildirimi", () => {
+  it("makale ve belge kaynağının kimliği gönderilir", () => {
+    expect(feedbackArticleId([{ source_id: "a1", title: "VPN" }])).toBe("a1");
+    expect(feedbackArticleId([{ source_id: "d1", title: "Yönerge", source_type: "document" }])).toBe("d1");
+  });
+  it("çözülmüş talep makale sanılmaz; kaynak yoksa boş", () => {
+    expect(feedbackArticleId([{ source_id: "t1", title: "VPN", source_type: "ticket", ticket_id: "t1" }])).toBeNull();
+    expect(feedbackArticleId(undefined)).toBeNull();
+  });
 });
 
 describe("Asistan sohbeti", () => {
@@ -73,5 +84,5 @@ describe("Otomasyon kuralının cümlesi", () => {
     expect(d.when).toBe('başlık/açıklamada "vpn" veya "uzak bağlantı" geçerse');
     expect(d.then).toBe("Ali Çelik ata, öncelik Yüksek, yöneticilere bildir");
   });
-  it("koşulsuz kural her ticket'a uyar", () => expect(describeRule({ notifyManagers: true }).when).toBe("her yeni ticket'ta"));
+  it("koşulsuz kural her ticket'a uyar", () => expect(describeRule({ notifyManagers: true }).when).toBe("her yeni talepte"));
 });

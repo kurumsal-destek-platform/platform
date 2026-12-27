@@ -11,6 +11,7 @@ import BoltIcon from "@mui/icons-material/BoltOutlined";
 import ArrowIcon from "@mui/icons-material/ArrowForward";
 import { api, CATEGORIES, errorMessage, PRIORITIES, timeAgo, type AutomationRuleT, type UserLite } from "../api";
 import { describeRule } from "../helpers";
+import { PageHeader } from "../components/ui";
 
 type Form = Omit<AutomationRuleT, "id" | "runCount" | "lastRunAt" | "createdAt" | "assigneeName">;
 const EMPTY: Form = {
@@ -59,24 +60,19 @@ export default function AutomationPage() {
 
   return (
     <Box sx={{ maxWidth: 960 }}>
-      <Stack direction="row" sx={{ alignItems: "center", mb: 0.5, gap: 1, flexWrap: "wrap" }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, flex: 1 }}>Otomasyon kuralları</Typography>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => openEdit()}>Yeni kural</Button>
-      </Stack>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Yeni ticket açıldığında (portal, asistan veya e-posta) kurallar sırayla çalışır. Çalışan kural, ticket yazışmasında "⚙ Otomasyon" notu olarak görünür.
-      </Typography>
+      <PageHeader title="Otomasyon kuralları" description="Yeni talep geldiğinde kurallar yukarıdan aşağıya çalışır. Çalışan kural, talebin yazışmasında not olarak görünür."
+        actions={<Button variant="contained" startIcon={<AddIcon />} onClick={() => openEdit()}>Yeni kural</Button>} />
 
       {error && !edit && <Alert severity="error" onClose={() => setError("")} sx={{ mb: 2 }}>{error}</Alert>}
       {rules.error && <Alert severity="error" sx={{ mb: 2 }}>{errorMessage(rules.error)}</Alert>}
       {rules.isLoading && <LinearProgress />}
 
       {rules.data?.length === 0 && (
-        <Card variant="outlined" sx={{ p: 4, textAlign: "center", mb: 2 }}>
+        <Card sx={{ p: 4, textAlign: "center", mb: 2 }}>
           <BoltIcon color="primary" sx={{ fontSize: 40 }} />
           <Typography sx={{ fontWeight: 600, mt: 1 }}>Henüz kural yok</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Örnek: başlıkta "vpn" geçen ticket'ları ağ uzmanına ata ve önceliği Yüksek yap.
+            Örnek: başlıkta "vpn" geçen talepleri ağ uzmanına ata ve önceliği Yüksek yap.
           </Typography>
           <Button variant="outlined" onClick={() => setEdit({ form: { ...EMPTY, name: "VPN sorunları → ağ ekibi", whenKeywords: "vpn, uzak bağlantı", setCategory: "Ağ/VPN", setPriority: "High", sortOrder: 1 } })}>
             Örnek kuralla başla
@@ -199,7 +195,7 @@ function RuleDialog({ initial, isNew, users, error, busy, onClose, onSave }: {
   );
 }
 
-// "Bu ticket açılsaydı ne olurdu?" — hiçbir şey kaydetmeden kuralları dener
+// "Bu talep açılsaydı ne olurdu?" — hiçbir şey kaydetmeden kuralları dener
 function RuleTester() {
   const [t, setT] = useState({ title: "", category: "Diğer", priority: "Medium" });
   const test = useMutation({
@@ -209,12 +205,12 @@ function RuleTester() {
     }>("/api/automation/rules/test", t)).data,
   });
   return (
-    <Card variant="outlined">
+    <Card>
       <CardContent>
         <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 0.5 }}>Kuralları dene</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Örnek bir ticket yazın; hangi kuralların çalışacağını görün. Hiçbir şey kaydedilmez.</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Örnek bir talep yazın; hangi kuralların çalışacağını görün. Hiçbir şey kaydedilmez.</Typography>
         <Stack direction={{ xs: "column", md: "row" }} spacing={1.5}>
-          <TextField size="small" fullWidth label="Ticket başlığı" placeholder="VPN'e bağlanamıyorum" value={t.title}
+          <TextField size="small" fullWidth label="Talep başlığı" placeholder="VPN'e bağlanamıyorum" value={t.title}
             onChange={(e) => setT({ ...t, title: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && t.title.trim()) test.mutate(); }} />
           <TextField size="small" select label="Kategori" value={t.category} onChange={(e) => setT({ ...t, category: e.target.value })} sx={{ minWidth: 150 }}>
             {CATEGORIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
@@ -229,7 +225,7 @@ function RuleTester() {
           <Alert severity={test.data.matched.length ? "success" : "info"} sx={{ mt: 2 }}>
             {test.data.matched.length === 0 ? "Hiçbir kural çalışmazdı." : (
               <>
-                {test.data.matched.map((m) => <div key={m.ruleId}>⚙ <b>{m.rule}</b>: {m.summary}</div>)}
+                {test.data.matched.map((m) => <div key={m.ruleId}><b>{m.rule}</b>: {m.summary}</div>)}
                 <Typography variant="caption" sx={{ display: "block", mt: 0.5 }}>
                   Sonuç: kategori {test.data.result.category}, öncelik {PRIORITIES[test.data.result.priority] ?? test.data.result.priority}
                   {test.data.result.assigneeName ? `, atanan ${test.data.result.assigneeName}` : ""}

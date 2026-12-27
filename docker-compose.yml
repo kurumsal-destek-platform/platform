@@ -78,8 +78,8 @@ services:
       Audit__ChainKey: ${AUDIT_CHAIN_KEY:-}
       # /metrics için isteğe bağlı anahtar (boşsa sadece iç ağdan, proxy'siz erişim)
       Metrics__Token: ${METRICS_TOKEN:-}
-      # Çerezli oturum: frontend çereze geçince false yapın (token artık JavaScript'e hiç verilmez)
-      Auth__BodyToken: ${AUTH_BODY_TOKEN:-true}
+      # Oturum httpOnly çerezde; token JavaScript'e hiç verilmez (docs/OTURUM.md)
+      Auth__BodyToken: ${AUTH_BODY_TOKEN:-false}
       # HTTPS arkasında Secure çerez (ForwardedHeaders ile otomatik de algılanır)
       Auth__SecureCookies: ${SECURE_COOKIES:-false}
       # Demo e-posta kutusu (Mailpit) şifreli; API gelen kutusunu bu bilgiyle okur
