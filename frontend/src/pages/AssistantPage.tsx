@@ -5,10 +5,11 @@ import SendIcon from "@mui/icons-material/Send";
 import AiIcon from "@mui/icons-material/AutoAwesome";
 import RestartIcon from "@mui/icons-material/RestartAltOutlined";
 import ArticleIcon from "@mui/icons-material/ArticleOutlined";
+import TicketIcon from "@mui/icons-material/ConfirmationNumberOutlined";
 import { celebrate } from "../delight";
-import { api, errorMessage, type AskResponse } from "../api";
+import { api, errorMessage, type AskResponse, type AskSource } from "../api";
 import { useAuth } from "../auth";
-import { buildHistory, transcript, type ChatMsg } from "../helpers";
+import { buildHistory, feedbackArticleId, transcript, type ChatMsg } from "../helpers";
 import SourceDialog from "../components/SourceDialog";
 import { PageHeader } from "../components/ui";
 
@@ -73,11 +74,15 @@ export default function AssistantPage() {
   const rate = (i: number, solved: boolean) => {
     const m = msgs[i];
     api.post("/api/kb/feedback", {
-      articleId: m.res?.sources?.[0]?.source_id ?? null, solved, source: "assistant", question: m.question,
+      articleId: feedbackArticleId(m.res?.sources), solved, source: "assistant", question: m.question,
     }).catch(() => {});
     setMsgs((all) => all.map((x, j) => (j === i ? { ...x, rated: solved ? "yes" : "no" } : x)));
     if (solved) celebrate();
   };
+
+  const openSource = (s: AskSource) => s.source_type === "ticket"
+    ? nav(`/tickets?open=${s.ticket_id ?? s.source_id}`)
+    : setSource({ id: s.source_id, title: s.title, snippet: s.excerpt ?? s.snippet ?? s.text });
 
   // Talebe geçerken sohbet açıklamaya eklenir: destek ekibi aynı soruları tekrar sormaz
   const openTicket = (question?: string) => nav("/tickets/new", {
@@ -106,9 +111,9 @@ export default function AssistantPage() {
                   <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5, mt: 1 }}>
                     <Typography variant="caption" color="text.secondary" sx={{ width: "100%" }}>Kaynaklar (görmek için tıklayın):</Typography>
                     {m.res.sources.map((s) => (
-                      <Tooltip key={s.source_id} title="Kaynağı göster">
-                        <Chip size="small" icon={<ArticleIcon />} label={s.title} variant="outlined"
-                          onClick={() => setSource({ id: s.source_id, title: s.title, snippet: s.snippet ?? s.text })} />
+                      <Tooltip key={s.source_id} title={s.source_type === "ticket" ? "Çözülmüş talebi aç" : "Kaynağı göster"}>
+                        <Chip size="small" icon={s.source_type === "ticket" ? <TicketIcon /> : <ArticleIcon />} label={s.title} variant="outlined"
+                          onClick={() => openSource(s)} />
                       </Tooltip>
                     ))}
                   </Stack>

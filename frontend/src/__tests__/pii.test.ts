@@ -17,6 +17,17 @@ describe("KVKK veri kalkanı", () => {
     expect(scanPii("Şifremi unuttum, şifre sıfırlama gelmedi")).toHaveLength(0);
     expect(scanPii("şifrem çalışmıyor")).toHaveLength(0);
   });
+  // Örnekler rag-service/tests/test_pii.py ile aynı
+  it.each([
+    "Yönetici şifresi gerekmez.", "Kullanıcı adı ya da şifre yanlıştır. Portaldan yenileyin.", "Şifrem neden çalışmıyor?",
+    "Şifre 180 günde bir değiştirilir.", "Parola 128 karakter olabilir.", "Yeni şifre belirleyin...",
+    "Yeni şifre e-postayla gelir.", "Misafir şifresi Wi-Fi ekranında yazar.",
+  ])("zararsız cümle gizlenmez: %s", (text) => expect(maskPii(text)).toBe(text));
+  it.each([
+    ["şifrem Abc123.", "Abc123"], ["şifre Yaz2024! çalışmıyor", "Yaz2024"], ["parola gizli.kelime", "gizli.kelime"],
+    ["yönetici şifresi 'Delta-Root'.", "Delta-Root"], ["şifre: gerekmez.", "gerekmez"], ["pin 482913", "482913"], ["PIN kodu 180", "180"],
+    ["şifre de Kedi_99", "Kedi_99"], ["şifrem Kedicik!", "Kedicik"], ["şifrem e-posta123", "posta123"], ["şifre wi-fi!2024", "2024"],
+  ])("gerçek şifre gizlenir: %s", (text, secret) => expect(maskPii(text)).not.toContain(secret));
   it("telefon sadece uyarı", () => {
     const f = scanPii("0532 123 45 67");
     expect(f).toHaveLength(1);

@@ -229,10 +229,16 @@ export interface Article {
   helpfulYes?: number; helpfulNo?: number; helpful?: number | null; myVote?: boolean | null; canEdit?: boolean; canDelete?: boolean;
 }
 export interface ArticleRevisionT { version: number; title: string; body: string; category: string; tags: string[]; current: boolean; editedAt: string; editedBy?: string | null }
+export interface AskSource {
+  source_id: string; title: string;
+  // ticket: çözülmüş talep (yalnızca destek ekibine gelir); makale penceresinde değil talepte açılır
+  source_type?: "article" | "document" | "ticket"; ticket_id?: string | null;
+  excerpt?: string | null; snippet?: string; text?: string;
+}
 export interface AskResponse {
   answered: boolean; answer?: string; message?: string; reason?: string; mode?: string;
-  // snippet/text: RAG servisi cevabın dayandığı parçayı gönderirse "Kaynağı göster" onu vurgular
-  sources?: { source_id: string; title: string; snippet?: string; text?: string }[];
+  // excerpt (eski adları snippet/text): cevabın dayandığı parça; "Kaynağı göster" onu vurgular
+  sources?: AskSource[];
 }
 
 // ---- Akıllı özellikler ----

@@ -11,7 +11,9 @@ const TC = /(?<!\d)[1-9]\d{10}(?!\d)/g;
 const CARD = /(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])/g;
 const IBAN = /\b[A-Z]{2}\d{2} ?[A-Z0-9]{4}(?: ?\d{4}){2,7}(?: ?\d{1,3})?\b/gi;
 // JS'de \b Türkçe harfleri tanımaz; kelime sınırı harf olmayan karakterle belirlenir
-const PWD = /(?<![\p{L}\d])(?:şifre(?:si|m|miz)?|parola(?:sı|m)?|password|passwd|pwd|pin(?: kodu?)?)(?![\p{L}\d])\s*(?:[:=]\s*|(?:de|da|ise|şu|is)?\s+(?=\S*[\d!@#$%^&*.?_+-]))([^\s,;]{3,64})/giu;
+// Cümle sonundaki nokta/soru işareti simge sayılmaz ("şifresi gerekmez."), süre ve uzunluk da şifre değildir ("şifre 180 günde bir").
+// Kural rag-service/pii.py ve backend PiiShield ile aynıdır; biri değişirse üçü birlikte güncellenir.
+const PWD = /(?<![\p{L}\d])(?:şifre(?:si|m|miz)?|parola(?:sı|m)?|password|passwd|pwd|pin(?: kodu?)?)(?![\p{L}\d])\s*(?:[:=]\s*|(?:de|da|ise|şu|is)?\s+(?!(?:e-posta|wi-fi)\p{L}*[.?]?(?:\s|$)|\d{3}\s+(?:gün|hafta|ay|yıl|saat|dakika|saniye|karakter|hane|kez|kere|defa))(?=\S*(?:[\d!@#$%^&*_+]|[.?-][\p{L}\d_])))([^\s,;]{3,64})/giu;
 const PHONE = /(?<!\d)(?:\+?90[\s-]?|0)?\(?5\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}(?!\d)/g;
 
 const digits = (s: string) => s.replace(/\D/g, "");

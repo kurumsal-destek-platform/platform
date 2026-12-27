@@ -1,5 +1,5 @@
 // Ekrandan bağımsız küçük yardımcılar (birim testleri: __tests__/helpers.test.ts)
-import { PRIORITIES, type AutomationRuleT } from "./api";
+import { PRIORITIES, type AskSource, type AutomationRuleT } from "./api";
 
 // "attachment; filename=verilerim-20261121.json" → "verilerim-20261121.json"
 export function filenameFromDisposition(header: string | undefined | null, fallback: string): string {
@@ -22,6 +22,12 @@ export function buildHistory(msgs: ChatMsg[], n = 3): { question: string; answer
     if (m.role === "bot" && m.question && m.answered) out.push({ question: m.question, answer: m.text.slice(0, 1500) });
   }
   return out.slice(-n);
+}
+
+// "İşe yaradı mı?" puanı ilk kaynağa yazılır; kaynak çözülmüş bir talepse makale kimliği gönderilmez
+export function feedbackArticleId(sources?: AskSource[]): string | null {
+  const s = sources?.[0];
+  return s && s.source_type !== "ticket" ? s.source_id : null;
 }
 
 // Sohbetten talebe geçerken açıklamaya eklenecek özet
