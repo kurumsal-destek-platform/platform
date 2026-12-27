@@ -9,9 +9,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.environ.get("RAG_KOD", os.path.join(HERE, "..", "..")), os.path.join(HERE, "..")]
-import calibrate  # noqa: E402
-import main  # noqa: E402
-import recurring  # noqa: E402
+import calibrate
+
+import main
+import recurring
 
 # (küme, kategori, başlık, açıklama); küme None: hiçbir gruba girmemesi gereken tekil talep
 ORNEKLER = [

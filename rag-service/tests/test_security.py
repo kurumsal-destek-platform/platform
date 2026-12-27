@@ -1,7 +1,6 @@
 """Servis anahtarı zorunluluğu: ağdaki biri RAG'a doğrudan istek atıp firma verisi çekemesin."""
 
-from conftest import ANKA
-from conftest import TEST_KEY
+from conftest import ANKA, TEST_KEY
 from fastapi.testclient import TestClient
 
 import main

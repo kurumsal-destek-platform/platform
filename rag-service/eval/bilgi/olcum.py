@@ -25,9 +25,10 @@ from collections import defaultdict
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.environ.get("RAG_KOD", os.path.join(HERE, "..", "..")), HERE]
 import httpx
-import korpus  # noqa: E402
-import main  # noqa: E402
-import sorular  # noqa: E402
+import korpus
+import sorular
+
+import main
 
 NS = uuid.UUID("6f0c1b52-6a55-4a43-9b0c-0d2f6f3a7e11")
 uid = lambda key: str(uuid.uuid5(NS, key))
@@ -55,7 +56,7 @@ def sil():
                         "DELETE FROM rag_query_log WHERE tenant_id=%s", 'DELETE FROM "Tenants" WHERE "Id"=%s'):  # fmt: skip
                 try:
                     c.execute(sql, (uid(f),))
-                except Exception as e:  # noqa: BLE001  tablo eski sürümde olmayabilir
+                except Exception as e:  # tablo eski sürümde olmayabilir
                     if "does not exist" not in str(e):
                         raise
 

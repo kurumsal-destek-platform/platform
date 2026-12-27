@@ -37,7 +37,8 @@ def puanla(soru, kaynaklar, cevap):
 if __name__ == "__main__":
     logging.disable(logging.WARNING)
     for dosya in sys.argv[1:]:
-        kayit = json.load(open(dosya, encoding="utf-8"))["kayit"]
+        with open(dosya, encoding="utf-8") as f:
+            kayit = json.load(f)["kayit"]
         ilk = {r["q"]["no"]: r for r in reversed(kayit)}.values()  # her sorunun ilk tekrarı
         p = []
         for r in sorted(ilk, key=lambda r: r["q"]["no"]):

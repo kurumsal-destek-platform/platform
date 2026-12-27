@@ -1,8 +1,9 @@
 """KVKK veri kalkanı: hassas veri modele, indekse ve cevaba gitmez."""
 
-from conftest import ANKA
-import pii
 import pytest
+from conftest import ANKA
+
+import pii
 from retrieval import chunk_article
 from tickets import ticket_text
 

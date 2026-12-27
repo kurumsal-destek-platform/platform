@@ -26,7 +26,7 @@ DOCS = {
 @pytest.fixture
 def rag2(rag, monkeypatch):
     # Kelime puanı küçük derlemde düşük kalır; konu dışı belgelerle gerçekçi boyuta getirilir
-    filler = [(f"x{i}", w, f"{w} hakkında genel bilgi.", {}) for i, w in enumerate("Kargo Yemekhane Otopark Servis Bordro Seyahat Klima Arşiv Temizlik".split())]
+    filler = [(f"x{i}", w, f"{w} hakkında genel bilgi.", {}) for i, w in enumerate(["Kargo", "Yemekhane", "Otopark", "Servis", "Bordro", "Seyahat", "Klima", "Arşiv", "Temizlik"])]
 
     def sync(tid, force=False):
         st = main.state(tid)
