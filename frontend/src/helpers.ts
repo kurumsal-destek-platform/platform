@@ -24,6 +24,9 @@ export function buildHistory(msgs: ChatMsg[], n = 3): { question: string; answer
   return out.slice(-n);
 }
 
+// Cevap yalnızca çözülmüş taleplere dayanıyorsa talimat değil, başkasının talebinde yapılan işin notudur; ekranda belirtilir
+export const fromTickets = (sources?: AskSource[]): boolean => !!sources?.length && sources.every((s) => s.source_type === "ticket");
+
 // "İşe yaradı mı?" puanı ilk kaynağa yazılır; kaynak çözülmüş bir talepse makale kimliği gönderilmez
 export function feedbackArticleId(sources?: AskSource[]): string | null {
   const s = sources?.[0];
