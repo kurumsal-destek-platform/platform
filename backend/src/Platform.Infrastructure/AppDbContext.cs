@@ -67,6 +67,7 @@ public partial class AppDbContext : DbContext
         b.Entity<Ticket>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<SlaModel>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<UserAbsence>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<Tenant>().HasIndex(x => x.JoinCodeHash).IsUnique().HasFilter("\"JoinCodeHash\" IS NOT NULL");
         b.Entity<UserAbsence>().HasIndex(x => new { x.UserId, x.From });
         b.Entity<AssignmentDecision>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<AssignmentDecision>().HasIndex(x => new { x.WorkItemId, x.CreatedAt });

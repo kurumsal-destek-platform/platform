@@ -69,7 +69,9 @@ public class ProjectsController : ApiControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CreateProjectRequest req)
     {
-        if (!IsManagerOrAdmin) return Forbidden("Proje oluşturmak için yönetici olmalısınız.");
+        // Grup çalışma alanında (okul) her üye kendi ödev projesini açabilir; şirkette sadece yöneticiler
+        if (!IsManagerOrAdmin && !await Db.Tenants.AnyAsync(t => t.Id == Db.CurrentTenantId && t.Kind == TenantKinds.Workspace))
+            return Forbidden("Proje oluşturmak için yönetici olmalısınız.");
         var key = req.Key.Trim().ToUpperInvariant();
         if (key.Length is < 2 or > 5) return BadRequest(new { message = "Anahtar 2-5 harf olmalı." });
         if (await Db.Projects.AnyAsync(x => x.Key == key)) return Conflict(new { message = "Bu anahtar kullanılıyor." });

@@ -52,6 +52,16 @@ public class Tenant
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
+    // company: şirket · workspace: okul/kişisel Microsoft hesabıyla açılan grup çalışma alanı (docs/CALISMA-ALANI.md)
+    public string Kind { get; set; } = TenantKinds.Company;
+    public string? JoinCodeHash { get; set; }        // katılma kodunun SHA-256 özeti (kodun kendisi saklanmaz)
+    public DateTime? JoinCodeCreatedAt { get; set; }
+}
+
+public static class TenantKinds
+{
+    public const string Company = "company";
+    public const string Workspace = "workspace";
 }
 
 public class User : ITenantEntity

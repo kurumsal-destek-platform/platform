@@ -1278,7 +1278,21 @@ namespace Platform.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("JoinCodeHash")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("JoinCodeCreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("JoinCodeHash")
+                        .IsUnique()
+                        .HasFilter("\"JoinCodeHash\" IS NOT NULL");
 
                     b.ToTable("Tenants");
                 });

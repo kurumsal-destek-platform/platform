@@ -3,8 +3,9 @@ using Platform.Infrastructure;
 
 namespace Platform.Api;
 
-// Demo verisinde uzmanlık alanları boş geliyordu; akıllı atamanın demoda anlamlı öneri yapabilmesi için yalnızca
-// DEMO firmalarındaki (Anka Lojistik, Mavi Holding) uzmanlığı boş kişilere örnek alanlar yazılır. Gerçek firmalara dokunulmaz.
+// Demo verisindeki uzmanlıklar yalnızca destek kategorileriydi (proje işleri için boş). Akıllı atamanın demoda anlamlı
+// öneri yapabilmesi için yalnızca DEMO firmalarındaki (Anka Lojistik, Mavi Holding) kişilere eksik proje alanları EKLENİR
+// (mevcutlar korunur, tekrar çalışınca bir şey değişmez). Gerçek firmalara dokunulmaz.
 public static class AssignmentDefaults
 {
     private static readonly Dictionary<string, string[]> Demo = new()
@@ -19,10 +20,16 @@ public static class AssignmentDefaults
     public static void Ensure(AppDbContext db)
     {
         var emails = Demo.Keys.ToList();
-        var users = db.Users.IgnoreQueryFilters().Where(u => emails.Contains(u.Email) && u.Expertise.Length == 0).ToList();
-        if (users.Count == 0) return;
-        var demoTenants = db.Tenants.Where(t => t.Name == "Anka Lojistik" || t.Name == "Mavi Holding").Select(t => t.Id).ToHashSet();
-        foreach (var u in users.Where(u => demoTenants.Contains(u.TenantId))) u.Expertise = Demo[u.Email];
-        db.SaveChanges();
+        var demoTenants = db.Tenants.Where(t => t.Name == "Anka Lojistik" || t.Name == "Mavi Holding").Select(t => t.Id).ToList();
+        var users = db.Users.IgnoreQueryFilters().Where(u => emails.Contains(u.Email) && demoTenants.Contains(u.TenantId)).ToList();
+        var changed = false;
+        foreach (var u in users)
+        {
+            var missing = Demo[u.Email].Where(e => !u.Expertise.Contains(e, StringComparer.OrdinalIgnoreCase)).ToArray();
+            if (missing.Length == 0) continue;
+            u.Expertise = u.Expertise.Concat(missing).ToArray();
+            changed = true;
+        }
+        if (changed) db.SaveChanges();
     }
 }

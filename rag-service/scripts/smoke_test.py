@@ -1037,6 +1037,21 @@ def _():
     assert c.post(f"{API}/api/sprints/{sp['id']}/distribute/preview", headers=H(emp)).status_code == 403, "üye dağıtım yapabildi"
     return OK, f"{f['message']} ({f['label']}) · kalan {f['remainingPoints']} puan / {f['daysLeft']} gün · dağıtım önizleme {len(items)} iş"
 
+
+@check("Okul/kişisel Microsoft girişi ve çalışma alanı (ayarlar, kurallar)")
+def _():
+    st = c.get(f"{API}/api/auth/microsoft/status").json()
+    assert "enabled" in st, "durum ucu yok"
+    tok, _ = login("admin@anka.com")
+    ws = c.get(f"{API}/api/workspace", headers=H(tok)).json()
+    assert ws["kind"] == "company" and not ws["isWorkspace"], f"firma türü: {ws}"
+    r = c.post(f"{API}/api/workspace/join-code", headers=H(tok))
+    assert r.status_code == 400, "şirkete katılma kodu üretilebildi"
+    s2 = c.get(f"{API}/api/auth/microsoft/start?intent=join&code=yanlis", follow_redirects=False)
+    assert s2.status_code in (302, 307) and "ms_error=" in s2.headers.get("location", ""), "geçersiz kod/ayarsız giriş reddedilmedi"
+    durum = "açık" if st["enabled"] else "kapalı (Microsoft uygulama kaydı gerekir)"
+    return OK, f"giriş {durum} · şirkete katılma kodu verilmiyor · geçersiz istek reddi"
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

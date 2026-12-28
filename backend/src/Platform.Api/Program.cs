@@ -128,6 +128,7 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(builder.Configuration["DataProtection:KeysPath"] ?? Path.Combine(AppContext.BaseDirectory, "keys")));
 builder.Services.AddSingleton<MfaSecretProtector>();
 builder.Services.AddSingleton<SsoService>();   // Microsoft ile giriş (OpenID Connect)
+builder.Services.AddSingleton<PersonalMicrosoft>();   // okul/kişisel Microsoft hesabıyla giriş (docs/CALISMA-ALANI.md)
 
 // Giriş, şifre sıfırlama gibi uçlara IP başına dakikada 10 istek (kaba kuvvet denemelerine karşı)
 // Kullanıcı başına dakikalık genel sınır. Sadece yük testinde (loadtest/) yükseltilir; canlıda 600 kalır.
