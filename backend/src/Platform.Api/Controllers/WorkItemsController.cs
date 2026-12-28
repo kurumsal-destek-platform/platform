@@ -26,6 +26,7 @@ public class WorkItemsController : ApiControllerBase
         w.ParentId, parentKey, w.StoryPoints, w.SprintId, w.Rank, w.Labels,
         w.AssigneeId, assigneeName = w.AssigneeId is Guid a ? names.GetValueOrDefault(a) : null,
         w.ReporterId, reporterName = names.GetValueOrDefault(w.ReporterId),
+        w.AutoAssignedAt, autoAssigned = w.AutoAssignedAt != null, w.DoneAt,
     };
 
     // Liste / pano / backlog verisi
@@ -82,8 +83,13 @@ public class WorkItemsController : ApiControllerBase
         p.NextItemNumber++;
         Db.WorkItems.Add(item);
         Events.Log(Db, Me, item, "created");
+        // Akıllı atama: kişi seçilmediyse öner ya da (proje "otomatik" moddaysa ve karar netse) ata (docs/AKILLI-ATAMA.md)
+        // Yanıtın biçimi değişmez; öneri/karar ayrıntısı GET /api/items/{key}/assignment-history ve -suggestions'ta
+        if (item.AssigneeId is null && item.Type != "Epic" && p.AssignmentMode != AssignmentModes.Off)
+            await AutoAssignAsync(p, item);
         if (item.AssigneeId is Guid assignee)
-            Events.Notify(Db, p.TenantId, assignee, Me, $"{item.Key} size atandı", item.Title, Events.ItemLink(p.Key, item.Key));
+            Events.Notify(Db, p.TenantId, assignee, Me, $"{item.Key} size atandı",
+                item.AutoAssignedAt is null ? item.Title : $"{item.Title} (otomatik atandı)", Events.ItemLink(p.Key, item.Key));
         await Db.SaveChangesAsync();
         return Ok(ToDto(item, await UserNamesAsync()));
     }
@@ -205,6 +211,7 @@ public class WorkItemsController : ApiControllerBase
                 $"{item.Title} → {Events.StatusLabel(req.Status)}", Events.ItemLink(ProjectKeyOf(item), item.Key));
         item.Status = req.Status;
         item.UpdatedAt = DateTime.UtcNow;
+        item.DoneAt = req.Status == WorkItemStatus.Done ? DateTime.UtcNow : null;   // hız ve sprint tahmini için
         await Db.SaveChangesAsync();
         return Ok(ToDto(item, await UserNamesAsync()));
     }
@@ -227,10 +234,30 @@ public class WorkItemsController : ApiControllerBase
             Events.Notify(Db, item.TenantId, newAssignee, Me, $"{item.Key} size atandı", item.Title,
                 Events.ItemLink(ProjectKeyOf(item), item.Key));
 
+        await AssignmentEngine.OnAssignedAsync(Db, item, req.AssigneeId, Me);   // öneri kabul mü, başkası mı? (ölçüm)
         item.AssigneeId = req.AssigneeId;
         item.UpdatedAt = DateTime.UtcNow;
         await Db.SaveChangesAsync();
         return Ok(ToDto(item, names));
+    }
+
+    private async Task AutoAssignAsync(Project p, WorkItem item)
+    {
+        var sp = HttpContext.RequestServices;
+        var (similar, source) = await AssignmentEngine.SimilarAsync(Db, sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<IConfiguration>(), item, HttpContext.RequestAborted);
+        var r = AssignmentEngine.Rank(AssignmentEngine.ItemOf(item), await AssignmentEngine.PeopleAsync(Db, p.Id, DateTime.UtcNow), similar);
+        var d = AssignmentEngine.Record(Db, item, r, p.AssignmentMode, source);
+        if (p.AssignmentMode == AssignmentModes.Auto && r.Decisive && r.Best is { } best)
+        {
+            // Otomatik atama yalnızca iş atar; destek taleplerindeki "ilk yanıt" süresine hiçbir etkisi yoktur (SLA şişmez).
+            item.AssigneeId = best.Id;
+            item.AutoAssignedAt = DateTime.UtcNow;
+            d.Outcome = AssignmentOutcomes.Auto;
+            d.FinalAssigneeId = best.Id;
+            d.ResolvedAt = DateTime.UtcNow;
+            Events.Log(Db, Me, item, "assignee", "Atanan", null, $"{best.Name} (otomatik)");
+        }
     }
 
     [HttpGet("items/{key}/comments")]

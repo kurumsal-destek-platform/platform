@@ -65,6 +65,8 @@ public class User : ITenantEntity
     public string? Department { get; set; }          // "Muhasebe", "IT Destek"… (firma kendi listesini oluşturur)
     // Uzmanlık alanları (destek ekibi): kategoriler ve serbest etiketler ("VIP", "SAP"…). "Kimler ilgilenir?" ekranı kullanır.
     public string[] Expertise { get; set; } = Array.Empty<string>();
+    // Akıllı atama: haftalık iş kapasitesi (hikâye puanı). Sprint (2 hafta) kapasitesi bunun iki katı.
+    public int WeeklyCapacityPoints { get; set; } = 10;
     // Görünüm tercihi (Profil > Görünüm). Hesapta saklanır: hangi bilgisayardan girilirse girilsin aynı tema gelir.
     // ThemeColor: hazır renk adı ("esenn", "kelebek"…) ya da özel renk "#rrggbb"; ThemeMode: system | light | dark
     public string ThemeColor { get; set; } = "esenn";
@@ -153,6 +155,8 @@ public class Project : ITenantEntity
     public string Description { get; set; } = "";
     public int NextItemNumber { get; set; } = 1;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    // Akıllı atama modu: off (kapalı) | suggest (öner) | auto (otomatik ata) — docs/AKILLI-ATAMA.md
+    public string AssignmentMode { get; set; } = AssignmentModes.Suggest;
 }
 
 public class ProjectMember : ITenantEntity
@@ -183,6 +187,8 @@ public class WorkItem : ITenantEntity
     public int? StoryPoints { get; set; }
     public Guid? SprintId { get; set; }      // null = backlog
     public int Rank { get; set; }            // backlog sırası
+    public DateTime? AutoAssignedAt { get; set; }   // sistem tarafından atandıysa ("Otomatik atandı" etiketi, geri alınabilir)
+    public DateTime? DoneAt { get; set; }           // "bitti"ye geçtiği an (hız ve süre ölçümü)
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -662,4 +668,54 @@ public class CannedResponse : ITenantEntity
     public bool Shared { get; set; } = true;     // tüm destek ekibi kullanır (değilse sadece oluşturan)
     public int UsageCount { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public static class AssignmentModes
+{
+    public const string Off = "off";
+    public const string Suggest = "suggest";
+    public const string Auto = "auto";
+    public static readonly string[] All = { Off, Suggest, Auto };
+}
+
+// İzin / yokluk (izinli kişiye iş atanmaz). Tarihler gün olarak, iki uç dahil.
+public class UserAbsence : ITenantEntity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTime From { get; set; }
+    public DateTime To { get; set; }
+    public string Reason { get; set; } = "İzin";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+// Her atama kararının kaydı: ne önerildi, neden, ne oldu. Ölçüm ve hesap verebilirlik için.
+public class AssignmentDecision : ITenantEntity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid ProjectId { get; set; }
+    public Guid WorkItemId { get; set; }
+    public string Mode { get; set; } = "suggest";          // suggest | auto | distribute
+    public Guid? RecommendedId { get; set; }               // en yüksek puanlı aday (yoksa null)
+    public double? Score { get; set; }                     // önerilen kişinin mutlak puanı (0–1)
+    public double? RunnerUpScore { get; set; }             // ikinci adayın puanı (fark kararı için)
+    public string Reasons { get; set; } = "[]";            // önerilen kişi için gerekçeler (JSON dizi)
+    public string Candidates { get; set; } = "[]";         // tüm adaylar ve elenenler (JSON)
+    public string Outcome { get; set; } = AssignmentOutcomes.Pending;
+    public Guid? FinalAssigneeId { get; set; }
+    public Guid? DecidedById { get; set; }                 // null = sistem
+    public bool ChangedLater { get; set; }                 // kabul/otomatik atamadan sonra başka birine verildi ya da geri alındı
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ResolvedAt { get; set; }
+}
+
+public static class AssignmentOutcomes
+{
+    public const string Pending = "pending";      // öneri gösterildi, henüz karar yok
+    public const string Accepted = "accepted";    // önerilen kişi atandı
+    public const string Overridden = "overridden"; // başka biri atandı
+    public const string Auto = "auto";            // sistem atadı
+    public const string Undone = "undone";        // otomatik atama geri alındı
 }

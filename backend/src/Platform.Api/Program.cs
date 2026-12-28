@@ -196,6 +196,7 @@ using (var scope = app.Services.CreateScope())
     // Seed__Demo=false ise demo şirketleri yüklenmez (gerçek kurulum)
     if (app.Configuration.GetValue("Seed:Demo", true)) Seeder.Seed(db);
     RequestTypeDefaults.Ensure(db);   // her firmaya hazır talep türleri (yeni kurulumlar ve eskiler)
+    AssignmentDefaults.Ensure(db);    // demo firmalarında örnek uzmanlık alanları (akıllı atama için)
     AuditChain.BackfillAsync(db).GetAwaiter().GetResult();   // zincirden önceki denetim kayıtları zincire bağlanır (bir kez)
     db.Database.ExecuteSqlRaw(TenantRlsInterceptor.PolicySql);  // RLS politikaları: sonradan eklenen tablolar da korunur
 }

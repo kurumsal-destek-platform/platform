@@ -236,6 +236,7 @@ public static class Seeder
                         Rank = n,
                         CreatedAt = now.AddDays(-42),
                         UpdatedAt = doneAgo is double d0 ? now.AddDays(-d0) : now.AddDays(-Random.Shared.Next(1, 5)),
+                        DoneAt = doneAgo is double d1 ? now.AddDays(-d1) : null,
                     };
                     items[key] = w;
                     db.WorkItems.Add(w);

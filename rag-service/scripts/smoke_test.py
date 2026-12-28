@@ -978,6 +978,65 @@ def _():
     assert c.get(f"{API}/api/sla-risk/model", headers=H(etok)).status_code == 403, "çalışan modeli görebildi"
     return OK, f"AUC {ev['Auc']} · duyarlılık {ev['Recall']} · yeni talep riski %{round(t['slaRisk'] * 100)}"
 
+
+@check("Akıllı görev atama (öneri, izin, otomatik, geri alma)")
+def _():
+    tok, _ = login("yonetici@anka.com")
+    h = H(tok)
+    load = c.get(f"{API}/api/projects/ANK/team-load", headers=h).json()
+    ali = next(m for m in load["members"] if m["name"] == "Ali Çelik")
+    assert ali["capacity"] == 20 and "altyapı" in ali["expertise"], f"kapasite/uzmanlık: {ali}"
+    c.put(f"{API}/api/projects/ANK/assignment-mode", json={"mode": "suggest"}, headers=h)
+    it = c.post(f"{API}/api/projects/ANK/items", json={"title": "Smoke: VPN sunucusunun güvenlik duvarını güncelle",
+                                                        "type": "Task", "labels": ["altyapı"], "storyPoints": 2}, headers=h).json()
+    assert it["assigneeId"] is None, "öneri modunda kendiliğinden atandı"
+    sug = c.get(f"{API}/api/items/{it['key']}/assignment-suggestions", headers=h).json()
+    assert sug["candidates"], f"öneri yok: {sug}"
+    top = sug["candidates"][0]
+    assert 0 <= top["score"] <= 1 and top["reasons"], "puan/gerekçe yok"
+    # İzin: Ali bugün izinliyse aday olamaz
+    today = time.strftime("%Y-%m-%d")
+    ab = c.post(f"{API}/api/users/{ali['userId']}/absences", json={"from": today, "to": today, "reason": "Smoke"}, headers=h).json()
+    sug2 = c.get(f"{API}/api/items/{it['key']}/assignment-suggestions", headers=h).json()
+    assert any(e["name"] == "Ali Çelik" and e["reason"] == "İzinde" for e in sug2["eliminated"]), "izinli kişi elenmedi"
+    c.delete(f"{API}/api/users/{ali['userId']}/absences/{ab['id']}", headers=h)
+    # Öneriyi kabul et → karar "accepted"
+    c.put(f"{API}/api/items/{it['key']}/assignee", json={"assigneeId": sug2["candidates"][0]["userId"]}, headers=h)
+    hist = c.get(f"{API}/api/items/{it['key']}/assignment-history", headers=h).json()
+    assert hist and hist[0]["outcome"] == "accepted", f"karar kaydı: {hist[:1]}"
+    # Otomatik mod: net karar varsa atanır, geri alınabilir
+    c.put(f"{API}/api/projects/ANK/assignment-mode", json={"mode": "auto"}, headers=h)
+    it2 = c.post(f"{API}/api/projects/ANK/items", json={"title": "Smoke: yeni VPN sunucusu kur ve güvenlik duvarı kurallarını tanımla",
+                                                         "type": "Task", "labels": ["altyapı"], "storyPoints": 1}, headers=h).json()
+    oto = "atanmadı (karar net değil)"
+    if it2.get("autoAssigned"):
+        u = c.post(f"{API}/api/items/{it2['key']}/undo-auto-assign", headers=h)
+        assert u.status_code == 200 and u.json()["assigneeId"] is None, "geri alma çalışmadı"
+        oto = f"otomatik atandı ({it2['assigneeName']}) → geri alındı"
+    c.put(f"{API}/api/projects/ANK/assignment-mode", json={"mode": "suggest"}, headers=h)
+    stats = c.get(f"{API}/api/projects/ANK/assignment-stats", headers=h).json()
+    assert stats["accepted"] >= 1, f"istatistik: {stats}"
+    emp, _ = login("ayse@anka.com")
+    assert c.put(f"{API}/api/projects/ANK/assignment-mode", json={"mode": "auto"}, headers=H(emp)).status_code == 403, "üye modu değiştirebildi"
+    return OK, f"ilk öneri {top['name']} ({top['score']}) · izinli elendi · kabul kaydı · {oto} · kaynak: {sug['source']}"
+
+
+@check("Sprint riski (Monte Carlo) ve sprinti dağıt")
+def _():
+    tok, _ = login("yonetici@anka.com")
+    h = H(tok)
+    sp = c.get(f"{API}/api/projects/ANK/sprints/active", headers=h).json()
+    assert sp and sp.get("id"), "aktif sprint yok"
+    f = c.get(f"{API}/api/sprints/{sp['id']}/forecast", headers=h).json()
+    assert f["available"], f"tahmin yok: {f}"
+    assert 0 <= f["probability"] <= 1 and f["simulations"] == 10000, f"tahmin: {f}"
+    pv = c.post(f"{API}/api/sprints/{sp['id']}/distribute/preview", headers=h)
+    assert pv.status_code == 200, f"dağıtım önizleme HTTP {pv.status_code}"
+    items = pv.json()["items"]
+    emp, _ = login("ayse@anka.com")
+    assert c.post(f"{API}/api/sprints/{sp['id']}/distribute/preview", headers=H(emp)).status_code == 403, "üye dağıtım yapabildi"
+    return OK, f"{f['message']} ({f['label']}) · kalan {f['remainingPoints']} puan / {f['daysLeft']} gün · dağıtım önizleme {len(items)} iş"
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

@@ -45,6 +45,8 @@ public partial class AppDbContext : DbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<TenantSettings> TenantSettings => Set<TenantSettings>();
     public DbSet<SlaModel> SlaModels => Set<SlaModel>();
+    public DbSet<UserAbsence> UserAbsences => Set<UserAbsence>();
+    public DbSet<AssignmentDecision> AssignmentDecisions => Set<AssignmentDecision>();
     public DbSet<AutomationRule> AutomationRules => Set<AutomationRule>();
     public DbSet<CannedResponse> CannedResponses => Set<CannedResponse>();
     public DbSet<ArticleRevision> ArticleRevisions => Set<ArticleRevision>();
@@ -64,6 +66,12 @@ public partial class AppDbContext : DbContext
         b.Entity<Comment>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<Ticket>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         b.Entity<SlaModel>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<UserAbsence>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<UserAbsence>().HasIndex(x => new { x.UserId, x.From });
+        b.Entity<AssignmentDecision>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        b.Entity<AssignmentDecision>().HasIndex(x => new { x.WorkItemId, x.CreatedAt });
+        b.Entity<AssignmentDecision>().HasIndex(x => new { x.ProjectId, x.CreatedAt });
+
         b.Entity<SlaModel>().HasIndex(x => new { x.TenantId, x.TrainedAt });
         b.Entity<Article>().HasQueryFilter(e => e.TenantId == CurrentTenantId && !e.Archived);   // arşivdekiler sadece arşiv ekranında (IgnoreQueryFilters)
         b.Entity<Article>().HasIndex(x => x.DocumentId);
