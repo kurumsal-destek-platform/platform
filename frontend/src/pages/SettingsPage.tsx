@@ -10,23 +10,29 @@ import { useAuth } from "../auth";
 import { IdentityCard, MfaPolicyCard, RetentionCard } from "../components/IdentityCards";
 import { ErrorState, ListSkeleton, PageHeader } from "../components/ui";
 import SettingsExtras from "../components/SettingsExtras";
+import WorkspaceCard from "../components/WorkspaceCard";
 
 const DAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 
-const TABS = [["hizmet", "Hizmet hedefleri"], ["kimlik", "Kimlik ve güvenlik"], ["kanallar", "Kanallar"], ["veri", "Veri ve gizlilik"]] as const;
+const ALL_TABS = [["calisma", "Çalışma alanı"], ["hizmet", "Hizmet hedefleri"], ["kimlik", "Kimlik ve güvenlik"], ["kanallar", "Kanallar"], ["veri", "Veri ve gizlilik"]] as const;
 
 export default function SettingsPage() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   if (!isManagerRole(user?.role)) return <Alert severity="info">Ayarları yöneticiler değiştirebilir.</Alert>;
   const admin = user?.role === "Admin";
-  const tab = TABS.find(([k]) => k === params.get("tab"))?.[0] ?? "hizmet";
+  // Grup çalışma alanında (okul) "Çalışma alanı" sekmesi en başta ve varsayılan
+  const isWs = user?.tenantKind === "workspace";
+  const TABS = ALL_TABS.filter(([k]) => k !== "calisma" || isWs);
+  const first = TABS[0][0];
+  const tab = TABS.find(([k]) => k === params.get("tab"))?.[0] ?? first;
   return (
     <Box sx={{ maxWidth: 880 }}>
       <PageHeader title="Ayarlar" description={`${user?.tenantName} için geçerli kurallar ve bağlantılar.`} />
-      <Tabs value={tab} onChange={(_, v) => setParams(v === "hizmet" ? {} : { tab: v }, { replace: true })} variant="scrollable" allowScrollButtonsMobile sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}>
+      <Tabs value={tab} onChange={(_, v) => setParams(v === first ? {} : { tab: v }, { replace: true })} variant="scrollable" allowScrollButtonsMobile sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}>
         {TABS.map(([k, l]) => <Tab key={k} value={k} label={l} />)}
       </Tabs>
+      {tab === "calisma" && <WorkspaceCard />}
       {tab === "hizmet" && <ServiceTargets />}
       {tab === "kimlik" && (admin ? <Stack spacing={2}><MfaPolicyCard /><IdentityCard /></Stack> : <Alert severity="info">Kurumsal giriş ve doğrulama kurallarını Admin yönetir.</Alert>)}
       {tab === "kanallar" && <SettingsExtras part="channels" />}

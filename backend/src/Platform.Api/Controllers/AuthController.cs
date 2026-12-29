@@ -240,6 +240,7 @@ public partial class AuthController : ApiControllerBase
             user.Id, user.Email, user.FullName, user.Role, user.Department, user.TenantId, tenantName = tenant?.Name, user.LastLoginAt,
             user.ThemeColor, user.ThemeMode, user.MfaEnabled, tenantRequiresMfa = requireMfa,
             mfaSetupRequired = requireMfa && !user.MfaEnabled,   // arayüz kullanıcıyı kurulum ekranına götürür
+            tenantKind = tenant?.Kind, user.WeeklyCapacityPoints, user.Expertise,   // çalışma alanı + akıllı atama
         });
     }
 

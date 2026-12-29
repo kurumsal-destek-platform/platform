@@ -6,7 +6,8 @@ import {
 import KeyIcon from "@mui/icons-material/KeyOutlined";
 import { takeReturn, useAuth } from "../auth";
 import { api, errorCode, errorMessage } from "../api";
-import { ssoErrorText, type SsoDiscover } from "../sso";
+import { msErrorText, ssoErrorText, type SsoDiscover } from "../sso";
+import SchoolSignIn from "../components/SchoolSignIn";
 import { AuthShell, PasswordField } from "../components/AuthShell";
 import MfaStep from "../components/MfaStep";
 
@@ -25,7 +26,9 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
-  const [error, setError] = useState(() => ssoErrorText(params.get("sso_error")));
+  const [error, setError] = useState(() => ssoErrorText(params.get("sso_error")) || msErrorText(params.get("ms_error")));
+  // Microsoft hesabıyla girildi ama çalışma alanı yok: "aç / katıl" seçimini hemen göster
+  const [chooser, setChooser] = useState(() => params.get("ms_error") === "no_account");
   const [code, setCode] = useState<string>();
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -34,7 +37,7 @@ export default function LoginPage() {
   const [mfa, setMfa] = useState<string | null>(null);
 
   // Adres çubuğunda hata kodu kalmasın (yenileyince tekrar görünmesin)
-  useEffect(() => { if (params.has("sso_error")) setParams({}, { replace: true }); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (params.has("sso_error") || params.has("ms_error")) setParams({}, { replace: true }); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // E-postanın alan adına göre şirketin kurumsal girişi var mı?
   const domain = /^[^\s@]+@([^\s@]+\.[^\s@]{2,})$/.exec(email.trim())?.[1]?.toLowerCase();
@@ -102,6 +105,7 @@ export default function LoginPage() {
             {!onlySso && <Divider><Typography variant="caption" color="text.secondary">ya da</Typography></Divider>}
             <SsoButton provider={sso.provider} onClick={startSso} />
           </>)}
+          <SchoolSignIn remember={remember} openChooser={chooser} onChooserClosed={() => setChooser(false)} />
           <Typography variant="body2" sx={{ textAlign: "center" }}>
             Şirketiniz kayıtlı değil mi? <Link component={RouterLink} to="/register">Şirket hesabı oluştur</Link>
           </Typography>

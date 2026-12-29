@@ -13,6 +13,7 @@ import { DueDate, LabelChips, Person, PriorityText, TypeIcon } from "./common";
 import MentionInput, { MentionText } from "./MentionInput";
 import Attachments from "./Attachments";
 import { LabelsField, LinksSection, SubtasksSection } from "./ItemSections";
+import ItemAssign from "./ItemAssign";
 
 // Görev detayı. Atanan kişi düzenler, diğer üyeler salt okunur görür ve yorum yazar,
 // proje yöneticisi atama yapar. Asıl kural backend'de; burada sadece arayüz uyarlanır.
@@ -122,6 +123,10 @@ export default function WorkItemDialog({ itemKey, project, onClose, onOpenItem }
                 </>
               )}
 
+              {item.type !== "Epic" && item.status !== "done" && (perms?.canAssign || item.autoAssigned) && (
+                <ItemAssign itemKey={item.key} assigneeId={item.assigneeId} assigneeName={item.assigneeName}
+                  autoAssigned={item.autoAssigned} canAssign={!!perms?.canAssign} onChanged={refresh} />
+              )}
               <SubtasksSection itemKey={item.key} children={detail.data!.children} project={project}
                 canAdd={!!(perms?.canEdit || perms?.canAssign)} onOpenItem={onOpenItem} onChanged={refresh} />
               <LinksSection itemKey={item.key} projectKey={project.key}

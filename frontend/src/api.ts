@@ -102,6 +102,7 @@ export interface Me {
   id: string; email: string; fullName: string; role: string; department?: string | null; tenantId: string; tenantName?: string;
   themeColor?: string; themeMode?: string;   // Profil > Görünüm (hesapta saklanır)
   mfaEnabled?: boolean; tenantRequiresMfa?: boolean; mfaSetupRequired?: boolean; lastLoginAt?: string | null;
+  tenantKind?: "company" | "workspace"; weeklyCapacityPoints?: number; expertise?: string[];
 }
 // Giriş cevabı: oturum açıldı ya da ikinci adım gerekiyor
 export type LoginResult =
@@ -127,6 +128,7 @@ export interface WorkItem {
   assigneeId?: string | null; assigneeName?: string | null;
   reporterId: string; reporterName?: string | null;
   storyPoints?: number | null; sprintId?: string | null; rank?: number; labels?: string[];
+  autoAssigned?: boolean; autoAssignedAt?: string | null; doneAt?: string | null;   // akıllı atama
 }
 export interface LinkT {
   id: string; type: string; outgoing: boolean; label: string;
