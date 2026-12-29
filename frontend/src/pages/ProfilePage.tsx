@@ -10,8 +10,9 @@ import { avatarColor } from "../theme";
 import AppearanceCard from "../components/AppearanceCard";
 import { MfaCard, PasswordCard, SessionsCard } from "../components/SecurityCards";
 import { Section } from "../components/ui";
+import WorkCapacityCard from "../components/WorkCapacityCard";
 
-const TABS = [["genel", "Genel"], ["guvenlik", "Güvenlik"], ["gorunum", "Görünüm"], ["veri", "Verilerim"]] as const;
+const TABS = [["genel", "Genel"], ["calisma", "Çalışma"], ["guvenlik", "Güvenlik"], ["gorunum", "Görünüm"], ["veri", "Verilerim"]] as const;
 
 export default function ProfilePage() {
   const { user } = useAuth();
@@ -30,6 +31,7 @@ export default function ProfilePage() {
         {TABS.map(([k, l]) => <Tab key={k} value={k} label={l} />)}
       </Tabs>
       {tab === "genel" && <General />}
+      {tab === "calisma" && <WorkCapacityCard />}
       {tab === "guvenlik" && <Stack spacing={2}><MfaCard /><PasswordCard /><SessionsCard /></Stack>}
       {tab === "gorunum" && <AppearanceCard />}
       {tab === "veri" && <MyData />}
@@ -40,7 +42,7 @@ export default function ProfilePage() {
 function General() {
   const { user } = useAuth();
   const rows: [string, string | null | undefined][] = [
-    ["Şirket", user?.tenantName], ["Rol", roleLine(user?.role)], ["Departman", user?.department ?? "Belirtilmemiş"],
+    [user?.tenantKind === "workspace" ? "Çalışma alanı" : "Şirket", user?.tenantName], ["Rol", roleLine(user?.role)], ["Departman", user?.department ?? "Belirtilmemiş"],
     ["Son giriş", user?.lastLoginAt ? new Date(user.lastLoginAt).toLocaleString("tr-TR") : "—"],
   ];
   return (

@@ -13,6 +13,8 @@ import {
 } from "../api";
 import TimelineView from "../components/TimelineView";
 import SprintRisk from "../components/SprintRisk";
+import SprintForecast from "../components/SprintForecast";
+import TeamLoad from "../components/TeamLoad";
 import BacklogView from "../components/BacklogView";
 import { useAuth } from "../auth";
 import { DueDate, LabelChips, Person, PriorityText, StatusChip, TypeIcon } from "../components/common";
@@ -107,6 +109,7 @@ export default function ProjectPage() {
         <Tab label="Backlog" /><Tab label="Pano" /><Tab label="Liste" /><Tab label="Zaman çizelgesi" /><Tab label="Üyeler" />
       </Tabs>
 
+      {(tab === 0 || tab === 1) && active && <SprintForecast sprintId={active.id} project={p} isManager={isManager} />}
       {(tab === 0 || tab === 1) && active && <SprintRisk sprintId={active.id} onOpen={setOpen} />}
 
       {tab === 3 && <TimelineView items={items.data ?? []} onOpen={setOpen} />}
@@ -205,8 +208,10 @@ export default function ProjectPage() {
         </DndContext>
       )}
 
+      {tab === 4 && <Box sx={{ mb: 2 }}><TeamLoad projectKey={p.key} isManager={isManager} myId={user!.id} /></Box>}
       {tab === 4 && (
         <Card sx={{ p: 2 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>Roller</Typography>
           {p.members.map((m) => (
             <Stack key={m.userId} direction="row" sx={{ alignItems: "center", py: 1 }}>
               <Box sx={{ flex: 1 }}><Person name={m.fullName} /></Box>
