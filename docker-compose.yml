@@ -76,6 +76,10 @@ services:
       DataProtection__KeysPath: /app/keys
       # Denetim kaydı zincirinin anahtarı (veritabanında tutulmaz). Boşsa JWT_KEY'den türetilir. Değişirse eski kayıtlar doğrulanamaz.
       Audit__ChainKey: ${AUDIT_CHAIN_KEY:-}
+      # Okul/kişisel Microsoft hesabıyla giriş (docs/CALISMA-ALANI.md). Boşsa kapalı.
+      PersonalMicrosoft__ClientId: ${MS_PERSONAL_CLIENT_ID:-}
+      PersonalMicrosoft__ClientSecret: ${MS_PERSONAL_CLIENT_SECRET:-}
+      PersonalMicrosoft__AllowNewWorkspaces: ${MS_ALLOW_WORKSPACES:-true}
       # /metrics için isteğe bağlı anahtar (boşsa sadece iç ağdan, proxy'siz erişim)
       Metrics__Token: ${METRICS_TOKEN:-}
       # Oturum httpOnly çerezde; token JavaScript'e hiç verilmez (docs/OTURUM.md)

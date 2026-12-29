@@ -128,6 +128,7 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(builder.Configuration["DataProtection:KeysPath"] ?? Path.Combine(AppContext.BaseDirectory, "keys")));
 builder.Services.AddSingleton<MfaSecretProtector>();
 builder.Services.AddSingleton<SsoService>();   // Microsoft ile giriş (OpenID Connect)
+builder.Services.AddSingleton<PersonalMicrosoft>();   // okul/kişisel Microsoft hesabıyla giriş (docs/CALISMA-ALANI.md)
 
 // Giriş, şifre sıfırlama gibi uçlara IP başına dakikada 10 istek (kaba kuvvet denemelerine karşı)
 // Kullanıcı başına dakikalık genel sınır. Sadece yük testinde (loadtest/) yükseltilir; canlıda 600 kalır.
@@ -196,6 +197,7 @@ using (var scope = app.Services.CreateScope())
     // Seed__Demo=false ise demo şirketleri yüklenmez (gerçek kurulum)
     if (app.Configuration.GetValue("Seed:Demo", true)) Seeder.Seed(db);
     RequestTypeDefaults.Ensure(db);   // her firmaya hazır talep türleri (yeni kurulumlar ve eskiler)
+    AssignmentDefaults.Ensure(db);    // demo firmalarında örnek uzmanlık alanları (akıllı atama için)
     AuditChain.BackfillAsync(db).GetAwaiter().GetResult();   // zincirden önceki denetim kayıtları zincire bağlanır (bir kez)
     db.Database.ExecuteSqlRaw(TenantRlsInterceptor.PolicySql);  // RLS politikaları: sonradan eklenen tablolar da korunur
 }
