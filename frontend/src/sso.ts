@@ -24,7 +24,7 @@ export const entraTenant = (authority: string) => (authority.startsWith(ENTRA) ?
 export const splitDomains = (s: string) => [...new Set(s.split(/[\s,;]+/).map((d) => d.trim().toLowerCase().replace(/^@/, "")).filter(Boolean))];
 
 // ---- Okul / kişisel Microsoft hesabıyla giriş ve grup çalışma alanı (docs/CALISMA-ALANI.md)
-export interface MsStatus { enabled: boolean; allowNewWorkspaces: boolean }
+export interface MsStatus { enabled: boolean; allowNewWorkspaces: boolean; demo?: boolean }
 export type MsIntent = "login" | "create" | "join";
 
 const MS_ERRORS: Record<string, string> = {
@@ -63,4 +63,12 @@ export function normalizeJoinCode(input: string): string | null {
   let c = input.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
   if (c.startsWith("ESN")) c = c.slice(3);
   return c.length === 8 && [...c].every((ch) => CODE_ALPHABET.includes(ch)) ? `ESN-${c.slice(0, 4)}-${c.slice(4)}` : null;
+}
+
+// Deneme modu (sadece geliştirme ortamı): Microsoft yerine seçilen deneme hesabıyla dönüş
+export type MsDemoKind = "school" | "personal" | "school_unverified";
+export function msDemoUrl(state: string, email: string, name: string, kind: MsDemoKind): string {
+  const q = new URLSearchParams({ state, email, kind });
+  if (name) q.set("name", name);
+  return `/api/auth/microsoft/demo-callback?${q.toString()}`;
 }

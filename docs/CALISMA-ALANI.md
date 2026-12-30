@@ -52,7 +52,17 @@ Ek önlemler:
    MS_PERSONAL_CLIENT_SECRET=<gizli dizi değeri>
    ```
 
-Ayarlanmadıysa özellik kapalıdır: `status.enabled = false` döner ve arayüz düğmeyi göstermez.
+Ayarlanmadıysa canlıda özellik kapalıdır: `status.enabled = false` döner ve arayüz düğmeyi göstermez.
+
+### Kayıt olmadan deneme (sadece geliştirme ortamı)
+
+Entra kaydı açılamıyorsa (kart istemesi, okulun yönetim sayfalarını kapatması gibi) akışın tamamı yerelde denenebilir:
+`APP_ENV=Development` ve kimlik bilgileri boşken **deneme modu** kendiliğinden açılır (`MS_DEMO=false` ile kapatılır).
+Microsoft'a gidilmez; "Okul / kişisel Microsoft hesabıyla gir" düğmesi `/ms-demo` ekranını açar, oradan hazır bir deneme
+hesabı seçilir ya da e-posta yazılır. Seçilen hesap gerçek akışla aynı kurallardan geçer: hesapsız giriş, çalışma alanı
+açma, kodla katılma, tekrar katılım, şirket hesabı ve doğrulanmamış okul e-postası. Gerçek kayıt eklendiğinde ya da
+Production ortamında deneme modu her zaman kapalıdır ve `/api/auth/microsoft/demo-callback` 404 döner. Smoke:
+"Okul/kişisel Microsoft: deneme modunda uçtan uca akış".
 
 ## Sınırlar
 

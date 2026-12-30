@@ -20,7 +20,7 @@ public partial class AuthController
 
     [AllowAnonymous]
     [HttpGet("microsoft/status")]
-    public IActionResult MicrosoftStatus() => Ok(new { enabled = Ms.Enabled, allowNewWorkspaces = Ms.Enabled && Ms.AllowNewWorkspaces });
+    public IActionResult MicrosoftStatus() => Ok(new { enabled = Ms.Enabled, allowNewWorkspaces = Ms.Enabled && Ms.AllowNewWorkspaces, demo = Ms.Demo });
 
     [AllowAnonymous, EnableRateLimiting("auth")]
     [HttpGet("microsoft/start")]
@@ -31,9 +31,12 @@ public partial class AuthController
         if (intent is not ("login" or "create" or "join")) return Fail("intent");
         if (intent == "join" && PersonalMicrosoft.NormalizeJoinCode(code) is null) return Fail("bad_code");
         if (intent == "create" && !Ms.AllowNewWorkspaces) return Fail("workspaces_closed");
-        Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration cfg;
-        try { cfg = await Sso.DiscoverAsync(PersonalMicrosoft.Authority, HttpContext.RequestAborted); }
-        catch (Exception) { return Fail("provider_unreachable"); }
+        Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration? cfg = null;
+        if (!Ms.Demo)
+        {
+            try { cfg = await Sso.DiscoverAsync(PersonalMicrosoft.Authority, HttpContext.RequestAborted); }
+            catch (Exception) { return Fail("provider_unreachable"); }
+        }
 
         var (verifier, challenge) = SsoService.Pkce();
         var name = string.IsNullOrWhiteSpace(workspace) ? null : Clean(workspace).Trim();
@@ -45,7 +48,25 @@ public partial class AuthController
             HttpOnly = true, Secure = Request.IsHttps || _cfg.GetValue("Auth:SecureCookies", false), SameSite = SameSiteMode.Lax,
             Path = "/api/auth/microsoft", Expires = DateTimeOffset.UtcNow.Add(PersonalMicrosoft.StateLife), IsEssential = true,
         });
-        return Redirect(Ms.AuthorizeUrl(cfg.AuthorizationEndpoint, MsRedirectUri, st, challenge));
+        // Deneme modunda Microsoft yerine arayüzdeki "deneme hesabı seç" ekranına gidilir
+        if (Ms.Demo) return Redirect(AuthTokens.FrontendUrl(_cfg, $"/ms-demo?state={Uri.EscapeDataString(st.Csrf)}&intent={intent}"));
+        return Redirect(Ms.AuthorizeUrl(cfg!.AuthorizationEndpoint, MsRedirectUri, st, challenge));
+    }
+
+    // Deneme modu: seçilen deneme hesabıyla, Microsoft'tan dönmüş gibi aynı kurallardan geçer.
+    // Geliştirme ortamı dışında ya da gerçek kayıt varken bu uç yoktur (404).
+    [AllowAnonymous, EnableRateLimiting("auth")]
+    [HttpGet("microsoft/demo-callback")]
+    public async Task<IActionResult> MicrosoftDemoCallback(string? state, string? email, string? name, string? kind)
+    {
+        if (!Ms.Demo) return NotFound();
+        IActionResult Fail(string why) => Redirect(AuthTokens.FrontendUrl(_cfg, $"/login?ms_error={why}"));
+        var st = Ms.Unprotect(Request.Cookies[PersonalMicrosoft.StateCookie]);
+        Response.Cookies.Delete(PersonalMicrosoft.StateCookie, new CookieOptions { Path = "/api/auth/microsoft" });
+        if (st is null || string.IsNullOrEmpty(state) || state != st.Csrf) return Fail("state");
+        var id = PersonalMicrosoft.DemoIdentity(email, name, kind);
+        if (id is null) return Fail("claims");
+        return await CompleteMicrosoftAsync(st, id);
     }
 
     [AllowAnonymous]
@@ -57,7 +78,7 @@ public partial class AuthController
         Response.Cookies.Delete(PersonalMicrosoft.StateCookie, new CookieOptions { Path = "/api/auth/microsoft" });
         if (!string.IsNullOrEmpty(error)) return Fail(error == "access_denied" ? "cancelled" : "provider_error");
         if (st is null || string.IsNullOrEmpty(state) || state != st.Csrf || string.IsNullOrEmpty(code)) return Fail("state");
-        if (!Ms.Enabled) return Fail("not_configured");
+        if (!Ms.Configured) return Fail("not_configured");
 
         // Kodu jetona çevir ve doğrula (imza, hedef, süre, nonce, çok kiracılı yayıncı)
         var cfg = await Sso.DiscoverAsync(PersonalMicrosoft.Authority, HttpContext.RequestAborted);
@@ -82,6 +103,13 @@ public partial class AuthController
         if (principal.FindFirst("nonce")?.Value != st.Nonce) return Fail("nonce");
         var id = PersonalMicrosoft.IdentityOf(principal.Claims);
         if (id is null || id.Email is null) return Fail("claims");
+        return await CompleteMicrosoftAsync(st, id);
+    }
+
+    // Doğrulanmış Microsoft kimliğiyle hesabı bul / bağla / aç ve oturumu başlat (gerçek ve deneme akışı ortak)
+    private async Task<IActionResult> CompleteMicrosoftAsync(PersonalMicrosoft.State st, PersonalMicrosoft.Identity id)
+    {
+        IActionResult Fail(string why) => Redirect(AuthTokens.FrontendUrl(_cfg, $"/login?ms_error={why}"));
 
         // 1) Bu Microsoft kimliğiyle daha önce girmiş kullanıcı
         var user = await Db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.SsoSubject == id.Subject);
@@ -130,7 +158,8 @@ public partial class AuthController
         {
             TenantId = user.TenantId, UserId = user.Id, UserName = user.FullName, Method = "GET", Path = "/api/auth/microsoft/callback",
             StatusCode = 200, Ip = HttpContext.Connection.RemoteIpAddress?.ToString(),
-            Action = st.Intent switch { "create" => "Çalışma alanı açtı (Microsoft)", "join" => "Çalışma alanına katıldı (Microsoft)", _ => "Giriş yaptı (Microsoft)" },
+            Action = (st.Intent switch { "create" => "Çalışma alanı açtı (Microsoft)", "join" => "Çalışma alanına katıldı (Microsoft)", _ => "Giriş yaptı (Microsoft)" })
+                + (Ms.Demo ? " [deneme]" : ""),
         });
         await Db.SaveChangesAsync();
         await SessionAsync(user, st.Remember);
@@ -141,6 +170,6 @@ public partial class AuthController
     {
         TenantId = tenantId, Email = id.Email!, FullName = string.IsNullOrWhiteSpace(id.Name) ? id.Email! : id.Name.Trim(),
         Role = role, EmailConfirmed = true, SsoSubject = id.Subject, PasswordHash = "",
-        Department = id.IsPersonalAccount ? null : "Okul",
+        Department = id.IsPersonalAccount ? null : id.Tid == PersonalMicrosoft.DemoSchoolTenant ? "Okul (deneme)" : "Okul",
     };
 }

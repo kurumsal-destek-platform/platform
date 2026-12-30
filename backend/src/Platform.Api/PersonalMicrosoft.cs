@@ -27,11 +27,36 @@ public sealed class PersonalMicrosoft
 
     private readonly IConfiguration _cfg;
     private readonly IDataProtector _state;
-    public PersonalMicrosoft(IConfiguration cfg, IDataProtectionProvider dp) { _cfg = cfg; _state = dp.CreateProtector("esenn.personal-ms.state.v1"); }
+    private readonly bool _isDevelopment;
+    public PersonalMicrosoft(IConfiguration cfg, IDataProtectionProvider dp, IHostEnvironment? env = null)
+    {
+        _cfg = cfg; _state = dp.CreateProtector("esenn.personal-ms.state.v1"); _isDevelopment = env?.IsDevelopment() == true;
+    }
 
     public string? ClientId => _cfg["PersonalMicrosoft:ClientId"] is { Length: > 0 } v ? v : null;
     public string? ClientSecret => _cfg["PersonalMicrosoft:ClientSecret"] is { Length: > 0 } v ? v : null;
-    public bool Enabled => ClientId is not null && ClientSecret is not null;
+    public bool Configured => ClientId is not null && ClientSecret is not null;
+
+    // Deneme modu: Entra uygulama kaydı olmadan akışın tamamını yerelde denemek için. Microsoft'a gidilmez; arayüzdeki
+    // "deneme hesabı seç" ekranı Microsoft'un yerini tutar. SADECE geliştirme ortamında ve gerçek kayıt yokken açılır;
+    // canlıda (Production) ayar ne olursa olsun kapalıdır.
+    public bool Demo => _isDevelopment && !Configured && _cfg.GetValue("PersonalMicrosoft:Demo", true);
+    public bool Enabled => Configured || Demo;
+
+    // Deneme hesabı: okul hesapları sabit bir sahte kiracıdan, kişisel hesaplar Microsoft'un kişisel kiracısından gelir.
+    // Aynı e-posta her seferinde aynı kimliği (oid) alır, yani tekrar giriş gerçek akıştaki gibi çalışır.
+    public const string DemoSchoolTenant = "00000000-0000-4000-8000-00000000e5e1";
+    public static Identity? DemoIdentity(string? email, string? name, string? kind)
+    {
+        email = email?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(email) || email.Length > 200 || !System.Text.RegularExpressions.Regex.IsMatch(email, @"^[^\s@]+@[^\s@]+\.[^\s@]+$")) return null;
+        var personal = kind == "personal";
+        var tid = personal ? ConsumersTenant : DemoSchoolTenant;
+        var oid = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes("esenn-demo|" + email))[..16]).ToString("D");
+        var verified = kind != "school_unverified";
+        var display = string.IsNullOrWhiteSpace(name) ? null : name.Trim()[..Math.Min(name.Trim().Length, 80)];
+        return new Identity($"ms:{tid}:{oid}", tid, oid, email, verified, display, personal);
+    }
     public bool AllowNewWorkspaces => _cfg.GetValue("PersonalMicrosoft:AllowNewWorkspaces", true);
 
     public sealed record State(string Intent, string? Workspace, string? JoinCode, string Nonce, string Verifier, string Csrf, bool Remember, DateTime ExpiresAt);

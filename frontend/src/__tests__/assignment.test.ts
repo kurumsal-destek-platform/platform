@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addedPoints, forecastTone, loadColor, scoreLevel, scorePercent, toApply, type DistributeRow } from "../assignment";
-import { msErrorText, msStartUrl, normalizeJoinCode } from "../sso";
+import { msDemoUrl, msErrorText, msStartUrl, normalizeJoinCode } from "../sso";
 
 const row = (itemKey: string, userId: string | null, points: number | null = 3) =>
   ({ itemKey, title: itemKey, priority: "Medium", points, userId, name: userId ?? "", score: 0.6, reasons: [], alternatives: [], note: null }) as unknown as DistributeRow;
@@ -42,5 +42,12 @@ describe("okul / kişisel Microsoft girişi", () => {
     expect(msErrorText(null)).toBe("");
     expect(msErrorText("bad_code")).toMatch(/kod/i);
     expect(msErrorText("bilinmeyen")).toMatch(/tamamlanamadı/);
+  });
+});
+
+describe("deneme modu", () => {
+  it("dönüş adresi", () => {
+    expect(msDemoUrl("abc", "a@b.co", "Ayşe", "school")).toBe("/api/auth/microsoft/demo-callback?state=abc&email=a%40b.co&kind=school&name=Ay%C5%9Fe");
+    expect(msDemoUrl("abc", "a@b.co", "", "personal")).not.toContain("name=");
   });
 });

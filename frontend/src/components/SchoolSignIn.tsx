@@ -25,7 +25,7 @@ export default function SchoolSignIn({ remember, openChooser, onChooserClosed }:
   const open = chooser || !!openChooser;
   return (
     <>
-      <Divider><Typography variant="caption" color="text.secondary">Okul ya da kişisel hesap</Typography></Divider>
+      <Divider><Typography variant="caption" color="text.secondary">Okul ya da kişisel hesap{status.data.demo ? " · deneme modu" : ""}</Typography></Divider>
       <Button variant="outlined" size="large" startIcon={<SchoolIcon />} onClick={() => go("login")}>
         Okul / kişisel Microsoft hesabıyla gir
       </Button>

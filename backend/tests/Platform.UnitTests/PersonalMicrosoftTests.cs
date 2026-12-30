@@ -90,4 +90,34 @@ public class PersonalMicrosoftTests
 
     [Fact]
     public void Missing_join_code_is_rejected() => Assert.Null(PersonalMicrosoft.NormalizeJoinCode(null));
+
+    // ---- Deneme modu kimliği (Entra kaydı olmadan yerel deneme)
+    [Fact]
+    public void Deneme_kimligi_ayni_epostaya_hep_ayni_kimligi_verir()
+    {
+        var a = PersonalMicrosoft.DemoIdentity("Ayse@Okul.edu.tr ", "Ayşe", "school")!;
+        var b = PersonalMicrosoft.DemoIdentity("ayse@okul.edu.tr", null, "school")!;
+        Assert.Equal(a.Subject, b.Subject);
+        Assert.Equal("ayse@okul.edu.tr", a.Email);
+        Assert.Equal(PersonalMicrosoft.DemoSchoolTenant, a.Tid);
+        Assert.True(a.EmailVerified);
+        Assert.False(a.IsPersonalAccount);
+    }
+
+    [Fact]
+    public void Deneme_kisisel_hesap_kisisel_kiracidan_gelir()
+    {
+        var p = PersonalMicrosoft.DemoIdentity("mehmet@outlook.com", "Mehmet", "personal")!;
+        Assert.True(p.IsPersonalAccount);
+        Assert.Equal(PersonalMicrosoft.ConsumersTenant, p.Tid);
+        Assert.StartsWith("ms:" + PersonalMicrosoft.ConsumersTenant + ":", p.Subject);
+    }
+
+    [Fact]
+    public void Deneme_dogrulanmamis_okul_epostasi_ve_bozuk_eposta()
+    {
+        Assert.False(PersonalMicrosoft.DemoIdentity("x@okul.edu.tr", null, "school_unverified")!.EmailVerified);
+        Assert.Null(PersonalMicrosoft.DemoIdentity("eposta-degil", null, "school"));
+        Assert.Null(PersonalMicrosoft.DemoIdentity("", null, "school"));
+    }
 }

@@ -13,6 +13,7 @@ const SetPasswordPage = lazy(() => auth().then((m) => ({ default: m.SetPasswordP
 const VerifyEmailPage = lazy(() => auth().then((m) => ({ default: m.VerifyEmailPage })));
 const MfaSetupPage = lazy(() => import("./pages/MfaSetupPage"));
 const SsoCompletePage = lazy(() => import("./pages/SsoCompletePage"));
+const MsDemoPage = lazy(() => import("./pages/MsDemoPage"));
 const ApprovalDecidePage = lazy(() => import("./pages/ApprovalDecidePage"));
 const HomePage = lazy(() => import("./pages/HomePage"));
 const ProjectsPage = lazy(() => import("./pages/ProjectsPage"));
@@ -51,6 +52,7 @@ export default function App() {
         <Route path="/accept-invite" element={<SetPasswordPage mode="invite" />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/sso/complete" element={<SsoCompletePage />} />
+        <Route path="/ms-demo" element={<MsDemoPage />} />
 
         {/* Giriş ister ama menüsüz: tek işe odaklanan ekranlar */}
         <Route path="/mfa-setup" element={<RequireAuth><MfaSetupPage /></RequireAuth>} />

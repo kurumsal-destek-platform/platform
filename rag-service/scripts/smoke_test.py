@@ -1052,6 +1052,62 @@ def _():
     durum = "açık" if st["enabled"] else "kapalı (Microsoft uygulama kaydı gerekir)"
     return OK, f"giriş {durum} · şirkete katılma kodu verilmiyor · geçersiz istek reddi"
 
+def _ms_get(cl: httpx.Client, url: str) -> httpx.Response:
+    """Microsoft giriş uçları da giriş hız sınırına tabi: dolarsa bir kez bekleyip tekrar dener."""
+    r = cl.get(url, follow_redirects=False)
+    if r.status_code == 429:
+        print("   … giriş hız sınırı doldu, 60 sn bekleniyor", flush=True)
+        time.sleep(61)
+        r = cl.get(url, follow_redirects=False)
+    return r
+
+
+def ms_demo_login(intent: str, email: str, name: str, kind: str = "school", **extra) -> tuple[httpx.Client, str]:
+    """Deneme modunda okul/kişisel Microsoft akışı: start → (Microsoft yerine) demo-callback. (istemci, yönlendirme) döner."""
+    cl = httpx.Client(timeout=30)
+    q = "&".join(f"{k}={v}" for k, v in {"intent": intent, **extra}.items())
+    r = _ms_get(cl, f"{API}/api/auth/microsoft/start?{q}")
+    loc = r.headers.get("location", "")
+    assert "/ms-demo?state=" in loc, f"deneme ekranına gidilmedi: {loc[:120]}"
+    state = httpx.URL(loc).params["state"]
+    r = _ms_get(cl, f"{API}/api/auth/microsoft/demo-callback?" + str(httpx.QueryParams({"state": state, "email": email, "name": name, "kind": kind})))
+    return cl, r.headers.get("location", "")
+
+
+@check("Okul/kişisel Microsoft: deneme modunda uçtan uca akış")
+def _():
+    st = c.get(f"{API}/api/auth/microsoft/status").json()
+    if not st.get("demo"):
+        return SKIP, "deneme modu kapalı (gerçek Entra kaydı var ya da geliştirme ortamı değil)"
+    run = uuid.uuid4().hex[:6]
+    owner_mail, mate_mail = f"ayse.{run}@ogr.ornek.edu.tr", f"zeynep.{run}@outlook.com"
+    # 1) Hesap yokken giriş: "aç / katıl" seçimine yönlendirilir
+    _, loc = ms_demo_login("login", owner_mail, "Ayşe Deneme")
+    assert "ms_error=no_account" in loc, f"hesapsız giriş: {loc}"
+    # 2) Yeni çalışma alanı: açan yönetici olur
+    owner, loc = ms_demo_login("create", owner_mail, "Ayşe Deneme", workspace=f"Deneme Grup {run}")
+    assert loc.endswith("/sso/complete"), f"çalışma alanı açılamadı: {loc}"
+    me = owner.get(f"{API}/api/auth/me").json()
+    assert me["role"] == "Admin" and me.get("tenantKind") == "workspace", f"açan kişi: {me}"
+    csrf = owner.cookies.get("esenn_csrf", "")
+    hdr = {"X-CSRF-Token": csrf} if csrf else {}
+    code = owner.post(f"{API}/api/workspace/join-code", headers=hdr).json()["code"]
+    # 3) Arkadaş kodla katılır (kişisel hesap), ikinci kez katılamaz
+    mate, loc = ms_demo_login("join", mate_mail, "Zeynep Deneme", "personal", code=code)
+    assert loc.endswith("/sso/complete"), f"koda katılamadı: {loc}"
+    m2 = mate.get(f"{API}/api/auth/me").json()
+    assert m2["tenantId"] == me["tenantId"] and m2["role"] == "Employee", f"katılan kişi: {m2}"
+    _, loc = ms_demo_login("join", mate_mail, "Zeynep Deneme", "personal", code=code)
+    assert "ms_error=already_member" in loc, f"ikinci katılım: {loc}"
+    # 4) Kurallar: şirket hesabı bağlanmaz, yanlış kod reddedilir
+    _, loc = ms_demo_login("login", "ali@anka.com", "Ali")
+    assert "ms_error=company_account" in loc, f"şirket hesabı: {loc}"
+    _, loc = ms_demo_login("join", f"x.{run}@ogr.ornek.edu.tr", "X", code="ESN-0000-0000")
+    assert "ms_error=bad_code" in loc, f"yanlış kod: {loc}"
+    ws = owner.get(f"{API}/api/workspace").json()
+    assert ws["members"] == 2, f"üye sayısı: {ws}"
+    return OK, "hesapsız giriş → seçim · çalışma alanı açma · kodla katılma · tekrar katılım reddi · şirket hesabı reddi · yanlış kod reddi"
+
 def send_mail(sender: str, to: str, subject: str, body: str) -> None:
     """Mailpit'in SMTP kapısına (1025) e-posta bırakır: dışarıdan gelen bir maili taklit eder."""
     m = EmailMessage()

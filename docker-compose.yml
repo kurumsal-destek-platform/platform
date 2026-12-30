@@ -80,6 +80,8 @@ services:
       PersonalMicrosoft__ClientId: ${MS_PERSONAL_CLIENT_ID:-}
       PersonalMicrosoft__ClientSecret: ${MS_PERSONAL_CLIENT_SECRET:-}
       PersonalMicrosoft__AllowNewWorkspaces: ${MS_ALLOW_WORKSPACES:-true}
+      # Kayıt yokken geliştirme ortamında "deneme hesabı seç" ekranıyla denenir; canlıda (Production) her zaman kapalı
+      PersonalMicrosoft__Demo: ${MS_DEMO:-true}
       # /metrics için isteğe bağlı anahtar (boşsa sadece iç ağdan, proxy'siz erişim)
       Metrics__Token: ${METRICS_TOKEN:-}
       # Oturum httpOnly çerezde; token JavaScript'e hiç verilmez (docs/OTURUM.md)
